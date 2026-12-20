@@ -71,6 +71,22 @@ function M.open(path)
   end
 end
 
+--- Cambia la vista del lienzo actual: "map", "tree" o (sin valor) alterna.
+---@param mode? string
+function M.view(mode)
+  local view = require("canvas.view")
+  local buf = vim.api.nvim_get_current_buf()
+  if not view.states[buf] then
+    vim.notify("canvas.nvim: el buffer actual no es un lienzo", vim.log.levels.WARN)
+    return
+  end
+  if mode and mode ~= "" and mode ~= "map" and mode ~= "tree" then
+    vim.notify("canvas.nvim: usa :CanvasView map o :CanvasView tree", vim.log.levels.WARN)
+    return
+  end
+  view.set_mode(buf, mode ~= "" and mode or nil)
+end
+
 --- Abre el JSON del lienzo en un split editable. Al guardarlo se valida y se
 --- recarga la vista de árbol.
 ---@param path? string

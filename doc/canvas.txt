@@ -5,6 +5,7 @@ CONTENIDO                                                     *canvas-contents*
 
   1. Introducción ........................................ |canvas-intro|
   2. Uso ................................................. |canvas-usage|
+     Mapa mental ......................................... |canvas-map|
   3. Atajos .............................................. |canvas-keymaps|
   4. Comandos ............................................ |canvas-commands|
   5. Cómo se arma el árbol ............................... |canvas-tree|
@@ -15,7 +16,8 @@ CONTENIDO                                                     *canvas-contents*
 1. INTRODUCCIÓN                                                  *canvas-intro*
 
 canvas.nvim muestra un archivo JSON Canvas (el formato `.canvas` de Obsidian)
-como un árbol plegable y permite editar cada nodo en una ventana flotante.
+como un mapa mental dibujado con caracteres o como un árbol plegable, y
+permite editar cada nodo en una ventana flotante.
 Al guardar se reproduce el formato que escribe Obsidian: si no hubo cambios,
 el archivo queda idéntico byte a byte. Se conservan los campos que el plugin
 no conoce.
@@ -23,12 +25,39 @@ no conoce.
 ==============================================================================
 2. USO                                                           *canvas-usage*
 
-Abre un archivo `*.canvas` con |:edit|. El buffer muestra el árbol, no es
+Abre un archivo `*.canvas` con |:edit|. El buffer muestra el mapa mental
+(o el árbol, según `default_view`; `gm` alterna). No es
 modificable directamente y tiene 'buftype' "acwrite": |:w| guarda el lienzo
 y `:w otro.canvas` guarda una copia.
 
 Si el archivo cambió en disco desde que se abrió (p. ej. en Obsidian), |:w|
 pide confirmación antes de sobrescribirlo.
+
+------------------------------------------------------------------------------
+MAPA MENTAL                                                        *canvas-map*
+
+La raíz va al centro con borde doble; si el lienzo tiene varias raíces o
+grupos de primer nivel, cuelgan de una raíz con el nombre del archivo. Las
+ramas se reparten a derecha e izquierda equilibrando la altura y conservando
+su orden. Cada nivel es una columna y el padre queda centrado entre sus
+hijos. La disposición es automática: no usa ni cambia las posiciones de
+Obsidian.
+
+  ╭─╮  caja de un nodo (con el color del nodo)
+  ╭┄╮  ↪ nodo que ya aparece en otra rama
+  ▸+N  rama plegada con N nodos ocultos
+  ↔    el nodo tiene conexiones sin flecha (|canvas-keymaps| gC)
+
+Movimiento (configurable con `map_keys`):
+
+  l  h        Alejándose del centro: al hijo más cercano. Hacia el centro:
+              al padre.
+  j  k        A la caja de abajo / arriba en la misma columna; si no hay,
+              a la más cercana en esa dirección.
+  flechas     Igual que hjkl.
+
+El resto de atajos (|canvas-keymaps|) funciona igual en el mapa y en el
+árbol, sobre la caja donde está el cursor.
 
 ==============================================================================
 3. ATAJOS                                                      *canvas-keymaps*
@@ -61,6 +90,7 @@ Buffer de árbol (configurables con `keymaps`, ver |canvas-config|):
   -           Ir al padre.
   u  <C-r>    Deshacer / rehacer.
   R           Recargar desde disco.
+  gm          Cambiar entre mapa mental y árbol.
   g?          Ayuda.
 
 Editor flotante:
@@ -78,6 +108,10 @@ Un nodo nuevo que se cierra vacío no se crea.
     Abre el archivo (por defecto el actual) en la vista de árbol. Con
     `auto_open = false`, o si el archivo no termina en `.canvas`, se usa
     el esquema `canvas://`.
+
+                                                                 *:CanvasView*
+:CanvasView [map|tree]
+    Cambia la vista del lienzo actual. Sin argumento alterna (como `gm`).
 
                                                                   *:CanvasRaw*
 :CanvasRaw [archivo]
@@ -113,7 +147,11 @@ nodo cambia sus conexiones, no su posición.
 
 >lua
   require("canvas").setup({
-    auto_open = true,   -- abrir *.canvas como árbol
+    auto_open = true,   -- abrir *.canvas en el plugin
+    default_view = "map", -- "map" (mapa mental) o "tree" (árbol)
+    map = { max_width = 30, hgap = 6, vgap = 1 },
+    map_keys = { left = { "h", "<Left>" }, down = { "j", "<Down>" },
+                 up = { "k", "<Up>" }, right = { "l", "<Right>" } },
     max_label = 80,     -- caracteres por etiqueta
     indent = 2,         -- espacios por nivel
     undo_limit = 100,   -- pasos de deshacer
@@ -129,7 +167,7 @@ nodo cambia sus conexiones, no su posición.
       add_sibling = "O", delete = "dd", mark = "m", move = "p",
       connect = "gc", connections = "gC",
       color = "cc", parent = "-", undo = "u", redo = "<C-r>",
-      reload = "R", help = "g?",
+      reload = "R", toggle_view = "gm", help = "g?",
     },
   })
 <
@@ -146,6 +184,10 @@ predeterminada.
   CanvasLink        Conexiones sin dirección (texto virtual).
   CanvasGroup       Cabeceras de grupo sin color.
   CanvasMarked      Nodo marcado para mover.
+  CanvasBorder      Borde de las cajas sin color (mapa).
+  CanvasConnector   Líneas entre cajas (mapa).
+  CanvasRoot        Caja raíz (mapa).
+  CanvasCurrent     Borde de la caja actual (mapa).
 
 Los colores `#rrggbb` de los nodos crean grupos `CanvasHex<rrggbb>`.
 

@@ -5,6 +5,7 @@ local h = require("tests.helpers")
 describe("canvas.edit", function()
   before_each(function()
     vim.cmd("silent! %bwipeout!")
+    require("canvas.config").options.default_view = "tree"
   end)
 
   it(":w llama a on_save con el texto y cierra la ventana", function()

@@ -3,6 +3,7 @@ local config = require("canvas.config")
 local model_mod = require("canvas.model")
 local tree = require("canvas.tree")
 local edit = require("canvas.edit")
+local mindmap = require("canvas.mindmap")
 
 local M = {}
 
@@ -15,6 +16,8 @@ local ns = vim.api.nvim_create_namespace("canvas.nvim")
 ---@field collapsed table<string, boolean>
 ---@field map table<integer, canvas.Entry> línea (1-based) → entrada
 ---@field mark? { id: string, parent?: string }
+---@field mode "map"|"tree"
+---@field boxes? canvas.Box[] cajas del último render del mapa
 
 ---@class canvas.Entry
 ---@field item canvas.Item
@@ -43,6 +46,10 @@ function M.setup_highlights()
   set("CanvasGroup", { link = "Title" })
   set("CanvasEmpty", { link = "Comment" })
   set("CanvasMarked", { link = "Visual" })
+  set("CanvasBorder", { link = "FloatBorder" })
+  set("CanvasConnector", { link = "NonText" })
+  set("CanvasRoot", { link = "Title" })
+  set("CanvasCurrent", { link = "IncSearch" })
   for k, hex in pairs(config.options.colors) do
     set("CanvasColor" .. k, { fg = hex })
   end
@@ -50,7 +57,7 @@ function M.setup_highlights()
 end
 
 local function color_hl(color)
-  if not color or color == "" then
+  if type(color) ~= "string" or not color or color == "" then
     return nil
   end
   if color:match("^%d$") then
@@ -67,6 +74,7 @@ local function color_hl(color)
   end
   return name
 end
+M.color_hl = color_hl
 
 ------------------------------------------------------------------------------
 -- Render
@@ -80,33 +88,26 @@ local function same_path(a, b)
   return a == b
 end
 
---- Abre los ancestros plegados de `id` para que sea visible.
-local function reveal(st, items, id, path)
-  path = path or {}
-  for _, item in ipairs(items) do
-    if item.id == id and item.kind ~= "ref" then
-      for _, p in ipairs(path) do
-        st.collapsed[p] = nil
-      end
-      return true
-    end
-    table.insert(path, item.id)
-    if reveal(st, item.children, id, path) then
-      return true
-    end
-    table.remove(path)
-  end
-  return false
-end
-
 ---@param buf integer
----@param opts? { focus?: string }
+---@param opts? { focus?: string, center?: boolean }
 function M.render(buf, opts)
-  opts = opts or {}
   local st = M.states[buf]
   if not st or not vim.api.nvim_buf_is_valid(buf) then
     return
   end
+  if st.mode == "map" then
+    return mindmap.render(st, buf, opts)
+  end
+  return M.render_tree(buf, opts)
+end
+
+--- Vista de árbol (lista plegable).
+function M.render_tree(buf, opts)
+  opts = opts or {}
+  local st = M.states[buf]
+  vim.api.nvim_buf_clear_namespace(buf, vim.api.nvim_create_namespace("canvas.nvim.map"), 0, -1)
+  vim.api.nvim_buf_clear_namespace(buf, vim.api.nvim_create_namespace("canvas.nvim.map.current"), 0, -1)
+  st.boxes = nil
   local o = config.options
   local icons = o.icons
   local m = st.model
@@ -122,7 +123,7 @@ function M.render(buf, opts)
     focus_kind = st.map[cur_lnum].item.kind
   end
   if opts.focus then
-    reveal(st, items, opts.focus)
+    tree.reveal(st.collapsed, items, opts.focus)
   end
 
   local lines, hls, virts, map = {}, {}, {}, {}
@@ -251,7 +252,20 @@ local function entry_at_cursor(buf)
   if not st or win == -1 then
     return nil
   end
+  if st.mode == "map" then
+    return mindmap.entry_at_cursor(st, buf)
+  end
   return st.map[vim.api.nvim_win_get_cursor(win)[1]]
+end
+M.entry_at_cursor = entry_at_cursor
+
+--- La raíz virtual del mapa (varias raíces) no es un nodo del lienzo.
+local function is_virtual(e)
+  return e and e.item.kind == "virtual"
+end
+
+local function not_a_node()
+  vim.notify("Es la raíz del mapa, no un nodo del lienzo", vim.log.levels.INFO, { title = "canvas.nvim" })
 end
 
 local function notify(msg, level)
@@ -276,6 +290,9 @@ function M.actions.edit(buf)
   local e = entry_at_cursor(buf)
   if not e then
     return
+  end
+  if is_virtual(e) then
+    return not_a_node()
   end
   local item = e.item
   if item.kind == "ref" then
@@ -313,7 +330,7 @@ end
 function M.actions.toggle(buf)
   local st = M.states[buf]
   local e = entry_at_cursor(buf)
-  if not e or e.item.kind == "ref" or #e.item.children == 0 then
+  if not e or e.item.kind == "ref" or is_virtual(e) or #e.item.children == 0 then
     return
   end
   st.collapsed[e.item.id] = not st.collapsed[e.item.id] or nil
@@ -324,29 +341,26 @@ end
 --- mostrando sus secciones en vez de quedar en una única línea.
 function M.actions.collapse_all(buf)
   local st = M.states[buf]
-  local function walk(items, depth)
-    for _, it in ipairs(items) do
+  local items = tree.build(st.model)
+  local function walk(list, depth)
+    for _, it in ipairs(list) do
       if it.kind ~= "ref" and #it.children > 0 then
         st.collapsed[it.id] = depth > 0 or nil
         walk(it.children, depth + 1)
       end
     end
   end
-  walk(tree.build(st.model), 0)
+  walk(items, 0)
+  -- Volver al ancestro que queda visible (nivel 0 o 1) del nodo actual.
   local e = entry_at_cursor(buf)
-  -- Volver al ancestro visible (nivel 0 o 1) del nodo actual.
-  local win = vim.fn.bufwinid(buf)
-  if e and win ~= -1 then
-    local lnum = vim.api.nvim_win_get_cursor(win)[1]
-    while st.map[lnum] and st.map[lnum].depth > 1 and st.map[lnum].parent_lnum do
-      lnum = st.map[lnum].parent_lnum
-    end
-    if st.map[lnum] then
-      M.render(buf, { focus = st.map[lnum].item.id })
-      return
+  local focus
+  if e and not is_virtual(e) then
+    local path = tree.path(items, e.item.id)
+    if path then
+      focus = path[math.min(#path, 2)]
     end
   end
-  M.render(buf)
+  M.render(buf, { focus = focus })
 end
 
 function M.actions.expand_all(buf)
@@ -383,7 +397,11 @@ function M.actions.add_child(buf)
   end
   local item = e.item
   st.collapsed[item.id] = nil
-  if item.kind == "group" then
+  if item.kind == "virtual" then
+    prompt_new(buf, "Nuevo nodo raíz", function(m, text)
+      return m:add_root(nil, text)
+    end)
+  elseif item.kind == "group" then
     prompt_new(buf, "Nuevo nodo en " .. tree.label(item.node, 40), function(m, text)
       return m:add_in_group(item.id, text)
     end)
@@ -399,7 +417,13 @@ function M.actions.add_sibling(buf)
   if not e then
     return M.actions.add_child(buf)
   end
+  if is_virtual(e) then
+    return M.actions.add_child(buf)
+  end
   local parent = e.parent
+  if parent and parent.kind == "virtual" then
+    parent = nil
+  end
   if parent and parent.kind == "group" then
     prompt_new(buf, "Nuevo nodo en " .. tree.label(parent.node, 40), function(m, text)
       return m:add_in_group(parent.id, text)
@@ -420,6 +444,9 @@ function M.actions.delete(buf)
   local e = entry_at_cursor(buf)
   if not e then
     return
+  end
+  if is_virtual(e) then
+    return not_a_node()
   end
   local item = e.item
   if item.kind == "ref" then
@@ -479,7 +506,7 @@ function M.actions.move(buf)
     notify("Primero marca un nodo con " .. tostring(config.options.keymaps.mark), vim.log.levels.WARN)
     return
   end
-  if not e or e.item.kind == "group" then
+  if not e or e.item.kind == "group" or is_virtual(e) then
     notify("El destino debe ser un nodo", vim.log.levels.WARN)
     return
   end
@@ -578,7 +605,7 @@ local CONNECT_KINDS = {
 --- Conecta el nodo actual con cualquier otro del lienzo.
 function M.actions.connect(buf)
   local e = entry_at_cursor(buf)
-  if not e or e.item.kind == "group" then
+  if not e or e.item.kind == "group" or is_virtual(e) then
     notify("Pon el cursor sobre un nodo", vim.log.levels.WARN)
     return
   end
@@ -620,7 +647,7 @@ end
 function M.actions.connections(buf)
   local st = M.states[buf]
   local e = entry_at_cursor(buf)
-  if not e or e.item.kind == "group" then
+  if not e or e.item.kind == "group" or is_virtual(e) then
     notify("Pon el cursor sobre un nodo", vim.log.levels.WARN)
     return
   end
@@ -690,7 +717,7 @@ local COLOR_NAMES = { "Rojo", "Naranja", "Amarillo", "Verde", "Cian", "Morado" }
 
 function M.actions.color(buf)
   local e = entry_at_cursor(buf)
-  if not e or e.item.kind == "ref" then
+  if not e or e.item.kind == "ref" or is_virtual(e) then
     return
   end
   local choices = { "Sin color" }
@@ -726,9 +753,8 @@ end
 
 function M.actions.parent(buf)
   local e = entry_at_cursor(buf)
-  local win = vim.fn.bufwinid(buf)
-  if e and e.parent_lnum and win ~= -1 then
-    vim.api.nvim_win_set_cursor(win, { e.parent_lnum, M.states[buf].map[e.parent_lnum].depth * config.options.indent })
+  if e and e.parent then
+    M.render(buf, { focus = e.parent.id })
   end
 end
 
@@ -760,6 +786,61 @@ function M.actions.reload(buf)
   end)
 end
 
+--- Opciones de ventana según el modo.
+local function window_opts(buf)
+  local st = M.states[buf]
+  local win = vim.fn.bufwinid(buf)
+  if win == -1 then
+    return
+  end
+  local wo = vim.wo[win]
+  wo.wrap = false
+  wo.foldenable = false
+  wo.spell = false
+  wo.list = false
+  if st.mode == "map" then
+    wo.cursorline = false
+    wo.sidescrolloff = 8
+    wo.scrolloff = 4
+  else
+    wo.cursorline = true
+  end
+end
+
+local MAP_KEYS = { left = "left", right = "right", up = "up", down = "down" }
+
+local function map_keys(buf, enable)
+  for dir, lhs in pairs(config.options.map_keys or {}) do
+    for _, key in ipairs(type(lhs) == "table" and lhs or { lhs }) do
+      if enable then
+        vim.keymap.set("n", key, function()
+          mindmap.move(M.states[buf], buf, MAP_KEYS[dir])
+        end, { buffer = buf, nowait = true, silent = true, desc = "canvas: mapa " .. dir })
+      else
+        pcall(vim.keymap.del, "n", key, { buffer = buf })
+      end
+    end
+  end
+end
+
+---@param mode? "map"|"tree" sin valor alterna
+function M.set_mode(buf, mode)
+  local st = M.states[buf]
+  if not st then
+    return
+  end
+  local e = entry_at_cursor(buf)
+  local focus = e and not is_virtual(e) and e.item.id or nil
+  st.mode = mode or (st.mode == "map" and "tree" or "map")
+  map_keys(buf, st.mode == "map")
+  window_opts(buf)
+  M.render(buf, { focus = focus, center = st.mode == "map" and focus == nil })
+end
+
+function M.actions.toggle_view(buf)
+  M.set_mode(buf)
+end
+
 local HELP = {
   { "edit", "Editar nodo (en ↪ salta al original)" },
   { "preview", "Ver texto completo" },
@@ -778,11 +859,20 @@ local HELP = {
   { "undo", "Deshacer" },
   { "redo", "Rehacer" },
   { "reload", "Recargar desde disco" },
+  { "toggle_view", "Cambiar entre mapa mental y árbol" },
   { "help", "Esta ayuda" },
 }
 
-function M.actions.help()
+function M.actions.help(buf)
+  local st = M.states[buf]
   local lines = {}
+  if st and st.mode == "map" then
+    lines[#lines + 1] = "Vista: mapa mental"
+    lines[#lines + 1] = ("%-14s %s"):format("h j k l", "Ir a la caja de la izquierda / abajo / arriba / derecha")
+  else
+    lines[#lines + 1] = "Vista: árbol"
+  end
+  lines[#lines + 1] = ""
   for _, h in ipairs(HELP) do
     local lhs = config.options.keymaps[h[1]]
     if lhs then
@@ -837,8 +927,9 @@ function M.read(buf, path)
   -- Siempre: `:bdelete` borra los atajos locales pero conserva el número de
   -- buffer (y nuestro estado), así que al reabrirlo hay que ponerlos de nuevo.
   set_keymaps(buf)
+  local first = not st
   if not st then
-    st = { buf = buf, collapsed = {}, map = {} }
+    st = { buf = buf, collapsed = {}, map = {}, mode = config.options.default_view == "tree" and "tree" or "map" }
     M.states[buf] = st
     vim.api.nvim_create_autocmd("BufWipeout", {
       buffer = buf,
@@ -847,7 +938,17 @@ function M.read(buf, path)
         M.states[buf] = nil
       end,
     })
+    vim.api.nvim_create_autocmd("CursorMoved", {
+      buffer = buf,
+      callback = function()
+        local s = M.states[buf]
+        if s and s.mode == "map" then
+          mindmap.highlight_current(s, buf)
+        end
+      end,
+    })
   end
+  map_keys(buf, st.mode == "map")
   st.path, st.model, st.mark = path, m, nil
   M.setup_highlights()
   local bo = vim.bo[buf]
@@ -855,14 +956,8 @@ function M.read(buf, path)
   bo.swapfile = false
   bo.undolevels = -1
   bo.filetype = "canvas"
-  local win = vim.fn.bufwinid(buf)
-  if win ~= -1 then
-    vim.wo[win].wrap = false
-    vim.wo[win].cursorline = true
-    vim.wo[win].foldenable = false
-    vim.wo[win].spell = false
-  end
-  M.render(buf)
+  window_opts(buf)
+  M.render(buf, { center = first and st.mode == "map" })
 end
 
 --- Guarda el lienzo (BufWriteCmd). Con otra ruta guarda una copia.

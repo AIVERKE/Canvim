@@ -125,6 +125,45 @@ local function smallest(groups, pred)
   return best
 end
 
+--- Ids desde el primer nivel hasta la primera aparición (no referencia) de `id`.
+---@return string[]? path
+function M.path(items, id, acc)
+  acc = acc or {}
+  for _, item in ipairs(items) do
+    table.insert(acc, item.id)
+    if item.id == id and item.kind ~= "ref" then
+      return acc
+    end
+    if M.path(item.children, id, acc) then
+      return acc
+    end
+    table.remove(acc)
+  end
+  return nil
+end
+
+--- Abre (en `collapsed`) los ancestros de `id` para que sea visible.
+function M.reveal(collapsed, items, id)
+  local path = M.path(items, id)
+  if not path then
+    return false
+  end
+  for i = 1, #path - 1 do
+    collapsed[path[i]] = nil
+  end
+  return true
+end
+
+--- Cantidad de descendientes de un item (las referencias cuentan, pero no
+--- se recorren).
+function M.count(item)
+  local n = 0
+  for _, c in ipairs(item.children) do
+    n = n + 1 + (c.kind ~= "ref" and M.count(c) or 0)
+  end
+  return n
+end
+
 ---@param m canvas.Model
 ---@return canvas.Item[] items de primer nivel
 function M.build(m)

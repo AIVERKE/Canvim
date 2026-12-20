@@ -2,7 +2,21 @@
 
 Ver y editar archivos **`.canvas` de Obsidian** ([JSON Canvas](https://jsoncanvas.org)) desde Neovim.
 
-**Fase 1:** el lienzo se muestra como un **árbol plegable** y cada nodo se edita en una **ventana flotante** con markdown. Al guardar, el archivo conserva el formato de Obsidian: si no cambiaste nada, queda idéntico byte a byte.
+El lienzo se muestra como un **mapa mental** dibujado con caracteres: la raíz al centro y las ramas a la derecha y a la izquierda. También hay una **vista de árbol** plegable, y se cambia entre las dos con `gm`. Cada nodo se edita en una **ventana flotante** con markdown. Al guardar, el archivo conserva el formato de Obsidian: si no cambiaste nada, queda idéntico byte a byte.
+
+```
+                  ╭────────────────────╮                                                         ╭──────────╮
+                  │ Conceptos base ▸+2 ├──╮                                                   ╭──┤ ¿Qué es? │
+                  ╰────────────────────╯  │   ╔════════╗      ╭───────────────────────────╮   │  ╰──────────╯
+                                          ├───╢ NestJS ╟──────┤ Inyección de dependencias ├───┤
+╭──────────╮         ╭─────────────────╮  │   ╚════════╝      ╰───────────────────────────╯   │  ╭─────────────╮
+│ Objetivo ├─────────┤ Hoja de ruta 📍 ├──╯                                                   ╰──┤ Decoradores │
+╰──────────╯         ╰─────────────────╯                                                         ╰─────────────╯
+```
+
+Raíz con borde doble, ramas a ambos lados, `▸+2` = rama plegada con 2 nodos ocultos. Cada caja lleva el color del nodo en Obsidian.
+
+Vista de árbol (`gm`):
 
 ```
 ▾ Configuración de servidores para Node
@@ -34,7 +48,20 @@ El plugin solo registra dos comandos y unos autocomandos al iniciar. El resto se
 
 ## Uso
 
-Abre cualquier `*.canvas` (`:e diagrama.canvas`) y verás el árbol. `:w` guarda.
+Abre cualquier `*.canvas` (`:e diagrama.canvas`) y verás el mapa mental. `:w` guarda.
+
+### Moverse por el mapa mental
+
+| Tecla | Acción |
+|---|---|
+| `l` / `h` | Alejándose del centro: al hijo más cercano. Hacia el centro: al padre |
+| `j` / `k` | A la caja de abajo / arriba en la misma columna (si no hay, la más cercana) |
+| flechas | Igual que `hjkl` |
+| `gm` | Cambiar entre mapa mental y árbol, sin perder el nodo actual |
+
+La caja actual se resalta. Las cajas con borde punteado (`┄`) y `↪` son nodos que ya aparecen en otra rama; `↔` indica conexiones sin flecha (se ven con `gC`). En diagramas grandes el mapa es más ancho que la pantalla: Neovim se desplaza solo al moverte, y `zh`/`zl` lo desplazan a mano.
+
+### Atajos (en las dos vistas)
 
 | Tecla | Acción |
 |---|---|
@@ -60,6 +87,7 @@ En el editor flotante: `:w` o `<C-s>` guarda y cierra; `q` o `<Esc>` cierra (pre
 
 ### Comandos
 
+- `:CanvasView [map|tree]`: cambia de vista (sin argumento alterna, igual que `gm`).
 - `:CanvasOpen [archivo]`: abre un archivo en la vista de árbol. Con `auto_open = false` usa la ruta `canvas://…`, y así puedes abrir cualquier JSON Canvas aunque no termine en `.canvas`.
 - `:CanvasRaw [archivo]`: abre el JSON en un split editable. Al guardarlo se valida y el árbol se recarga.
 - `:checkhealth canvas`
@@ -90,7 +118,10 @@ En el editor flotante: `:w` o `<C-s>` guarda y cierra; `q` o `<Esc>` cierra (pre
 
 ```lua
 require("canvas").setup({
-  auto_open = true,     -- abrir *.canvas como árbol
+  auto_open = true,     -- abrir *.canvas en el plugin
+  default_view = "map", -- "map" (mapa mental) o "tree" (árbol)
+  map = { max_width = 30, hgap = 6, vgap = 1 }, -- ancho de caja y separaciones
+  map_keys = { left = { "h", "<Left>" }, down = { "j", "<Down>" }, up = { "k", "<Up>" }, right = { "l", "<Right>" } },
   max_label = 80,       -- caracteres por etiqueta
   indent = 2,
   undo_limit = 100,
@@ -102,7 +133,14 @@ require("canvas").setup({
 })
 ```
 
-Grupos de resaltado (se pueden redefinir): `CanvasColor1`…`CanvasColor6`, `CanvasIcon`, `CanvasRef`, `CanvasEdgeLabel`, `CanvasLink`, `CanvasGroup`, `CanvasMarked`.
+Grupos de resaltado (se pueden redefinir): `CanvasColor1`…`CanvasColor6`, `CanvasIcon`, `CanvasRef`, `CanvasEdgeLabel`, `CanvasLink`, `CanvasGroup`, `CanvasMarked` y, en el mapa, `CanvasBorder`, `CanvasConnector`, `CanvasRoot`, `CanvasCurrent`.
+
+## Mapa mental: cómo se acomoda
+
+- Las ramas de la raíz se reparten entre la derecha y la izquierda para equilibrar la altura, conservando su orden: las primeras van a la derecha.
+- Cada nivel ocupa una columna. El padre queda centrado verticalmente entre sus hijos.
+- Cada caja muestra solo la primera línea del nodo, recortada a `map.max_width`. `K` o `<CR>` muestran el texto completo.
+- La disposición es automática: no usa las posiciones del lienzo de Obsidian ni las modifica.
 
 ## Desarrollo
 
@@ -114,6 +152,6 @@ Las pruebas usan [plenary.nvim](https://github.com/nvim-lua/plenary.nvim). Por d
 
 ## Hoja de ruta
 
-- **Fase 2:** mapa con cajas en caracteres (navegación espacial con `hjkl` y mover nodos con `HJKL`).
-- **Fase 3:** vista previa en el navegador que se actualiza al guardar.
+- Dibujar en el mapa las conexiones sin flecha (↔) y una vista con las posiciones de Obsidian.
+- Vista previa en el navegador que se actualiza al guardar.
 - Extras: buscar nodos con Telescope y crear lienzos nuevos.

@@ -2,8 +2,20 @@ local M = {}
 
 ---@class canvas.Config
 M.defaults = {
-  -- Abrir los *.canvas directamente en la vista de árbol.
+  -- Abrir los *.canvas directamente en el plugin.
   auto_open = true,
+  -- Vista al abrir: "map" (mapa mental) o "tree" (árbol). `gm` alterna.
+  default_view = "map",
+  -- Mapa mental: ancho máximo de cada caja y separación entre cajas
+  -- (columnas entre niveles, filas entre ramas).
+  map = { max_width = 30, hgap = 6, vgap = 1 },
+  -- Movimiento entre cajas en el mapa mental.
+  map_keys = {
+    left = { "h", "<Left>" },
+    down = { "j", "<Down>" },
+    up = { "k", "<Up>" },
+    right = { "l", "<Right>" },
+  },
   -- Longitud máxima (en caracteres) de la etiqueta de cada nodo en el árbol.
   max_label = 80,
   -- Espacios por nivel de profundidad.
@@ -55,6 +67,7 @@ M.defaults = {
     undo = "u",
     redo = "<C-r>",
     reload = "R",
+    toggle_view = "gm",
     help = "g?",
   },
 }
@@ -69,6 +82,9 @@ function M.set(opts)
   -- Las listas de atajos se reemplazan, no se mezclan por índice.
   for action, lhs in pairs(opts.keymaps or {}) do
     M.options.keymaps[action] = lhs
+  end
+  for dir, lhs in pairs(opts.map_keys or {}) do
+    M.options.map_keys[dir] = lhs
   end
   return M.options
 end

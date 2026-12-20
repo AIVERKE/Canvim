@@ -17,6 +17,7 @@ describe("canvas.view", function()
 
   before_each(function()
     vim.cmd("silent! %bwipeout!")
+    require("canvas.config").options.default_view = "tree"
     path = h.tmp_copy("tree.canvas")
     vim.cmd.edit(vim.fn.fnameescape(path))
     buf = vim.api.nvim_get_current_buf()
