@@ -120,7 +120,7 @@ En el editor flotante: `:w` o `<C-s>` guarda y cierra; `q` o `<Esc>` cierra (pre
 require("canvas").setup({
   auto_open = true,     -- abrir *.canvas en el plugin
   default_view = "map", -- "map" (mapa mental) o "tree" (árbol)
-  map = { max_width = 30, hgap = 6, vgap = 1 }, -- ancho de caja y separaciones
+  map = { max_width = 0, hgap = 6, vgap = 1 }, -- 0 = primera línea completa; separaciones
   map_keys = { left = { "h", "<Left>" }, down = { "j", "<Down>" }, up = { "k", "<Up>" }, right = { "l", "<Right>" } },
   max_label = 80,       -- caracteres por etiqueta
   indent = 2,
@@ -139,7 +139,7 @@ Grupos de resaltado (se pueden redefinir): `CanvasColor1`…`CanvasColor6`, `Can
 
 - Las ramas de la raíz se reparten entre la derecha y la izquierda para equilibrar la altura, conservando su orden: las primeras van a la derecha.
 - Cada nivel ocupa una columna. El padre queda centrado verticalmente entre sus hijos.
-- Cada caja muestra solo la primera línea del nodo, recortada a `map.max_width`. `K` o `<CR>` muestran el texto completo.
+- Cada caja muestra la **primera línea completa** del nodo, y solo esa. Un ` …` al final indica que el nodo tiene más líneas: `K` o `<CR>` muestran el texto completo. Si prefieres cajas más angostas, `map.max_width` (por ejemplo 30) recorta la primera línea.
 - La disposición es automática: no usa las posiciones del lienzo de Obsidian ni las modifica.
 
 ## Desarrollo

@@ -6,9 +6,10 @@ M.defaults = {
   auto_open = true,
   -- Vista al abrir: "map" (mapa mental) o "tree" (árbol). `gm` alterna.
   default_view = "map",
-  -- Mapa mental: ancho máximo de cada caja y separación entre cajas
-  -- (columnas entre niveles, filas entre ramas).
-  map = { max_width = 30, hgap = 6, vgap = 1 },
+  -- Mapa mental: ancho máximo de cada caja (0 = sin límite: la primera línea
+  -- del nodo se ve completa) y separación entre cajas (columnas entre
+  -- niveles, filas entre ramas).
+  map = { max_width = 0, hgap = 6, vgap = 1 },
   -- Movimiento entre cajas en el mapa mental.
   map_keys = {
     left = { "h", "<Left>" },

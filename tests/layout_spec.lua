@@ -50,7 +50,7 @@ end
 describe("canvas.layout", function()
   it("una sola raíz: ramas a ambos lados, sin superposición", function()
     local m = synthetic(6, 5, 3, 12)
-    local lay = layout.build(tree.build(m))
+    local lay = layout.build(tree.build(m), { max_width = 30 })
     assert_no_overlap(lay)
     local root = lay.root
     assert.are.equal(0, root.depth)
@@ -138,6 +138,28 @@ describe("canvas.layout", function()
     assert.is_nil(ids.B)
     assert.is_nil(ids.C)
     assert.truthy(ids.A.badge:find("▸+4", 1, true)) -- C, D, B, ↪D
+  end)
+
+  it("por defecto muestra la primera línea completa, y solo la primera", function()
+    local m = model.from_string("")
+    m:apply(function(mm)
+      local r = mm:add_node({ text = "raíz" }).id
+      mm:add_child(r, "## Una primera línea bastante larga, que antes se recortaba a 30 columnas\nsegunda línea")
+    end)
+    local lay = layout.build(tree.build(m))
+    local labels = {}
+    for _, b in ipairs(lay.boxes) do
+      labels[#labels + 1] = b.label
+    end
+    assert.is_true(vim.tbl_contains(labels, "Una primera línea bastante larga, que antes se recortaba a 30 columnas …"))
+    for _, l in ipairs(labels) do
+      assert.is_nil(l:find("segunda", 1, true))
+    end
+    -- con un límite explícito se sigue pudiendo recortar
+    lay = layout.build(tree.build(m), { max_width = 20 })
+    for _, b in ipairs(lay.boxes) do
+      assert.is_true(b.w <= 20)
+    end
   end)
 
   it("recorta las etiquetas largas por ancho de pantalla", function()

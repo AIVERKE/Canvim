@@ -46,15 +46,17 @@ end
 
 local function texts(item, collapsed, opts)
   local icons = config.options.icons
+  local limited = opts.max_width and opts.max_width > 0
+  local full = math.huge -- la primera línea completa
   local label
   if item.kind == "virtual" then
     label = opts.title or "Lienzo"
   elseif item.kind == "group" then
-    label = icons.group .. " " .. tree.label(item.node, 200)
+    label = icons.group .. " " .. tree.label(item.node, full)
   elseif item.kind == "ref" then
-    label = icons.ref .. " " .. tree.label(item.node, 200)
+    label = icons.ref .. " " .. tree.label(item.node, full)
   else
-    label = tree.label(item.node, 200)
+    label = tree.label(item.node, full)
   end
   if item.edge_label and item.edge_label ~= "" then
     label = "[" .. item.edge_label .. "] " .. label
@@ -66,16 +68,19 @@ local function texts(item, collapsed, opts)
   if collapsed[item.id] and item.kind ~= "ref" and #item.children > 0 then
     badge = badge .. " " .. icons.closed .. "+" .. tree.count(item)
   end
-  local inner = opts.max_width - 4
-  label = M.fit(label, math.max(4, inner - grid.width(badge)))
+  if limited then
+    local inner = opts.max_width - 4
+    label = M.fit(label, math.max(4, inner - grid.width(badge)))
+  end
   return label, badge
 end
 
 ---@param items canvas.Item[] resultado de tree.build
 ---@param opts? { collapsed?: table, title?: string, max_width?: integer, hgap?: integer, vgap?: integer }
+--- `max_width` = 0 (por defecto): la primera línea de cada nodo se ve completa.
 ---@return { boxes: canvas.Box[], segments: integer[][], width: integer, height: integer, root: canvas.Box? }
 function M.build(items, opts)
-  opts = vim.tbl_extend("keep", opts or {}, config.options.map or {}, { max_width = 30, hgap = 6, vgap = 1 })
+  opts = vim.tbl_extend("keep", opts or {}, config.options.map or {}, { max_width = 0, hgap = 6, vgap = 1 })
   local collapsed = opts.collapsed or {}
   local hgap, vgap = opts.hgap, opts.vgap
   if #items == 0 then

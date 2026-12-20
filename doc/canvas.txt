@@ -43,6 +43,10 @@ su orden. Cada nivel es una columna y el padre queda centrado entre sus
 hijos. La disposición es automática: no usa ni cambia las posiciones de
 Obsidian.
 
+Cada caja muestra la primera línea completa del nodo, y solo esa; ` …` al
+final indica que hay más líneas (|K| o <CR> para verlas). Con
+`map.max_width` > 0 la primera línea se recorta a ese ancho.
+
   ╭─╮  caja de un nodo (con el color del nodo)
   ╭┄╮  ↪ nodo que ya aparece en otra rama
   ▸+N  rama plegada con N nodos ocultos
@@ -149,7 +153,7 @@ nodo cambia sus conexiones, no su posición.
   require("canvas").setup({
     auto_open = true,   -- abrir *.canvas en el plugin
     default_view = "map", -- "map" (mapa mental) o "tree" (árbol)
-    map = { max_width = 30, hgap = 6, vgap = 1 },
+    map = { max_width = 0, hgap = 6, vgap = 1 }, -- 0 = sin límite
     map_keys = { left = { "h", "<Left>" }, down = { "j", "<Down>" },
                  up = { "k", "<Up>" }, right = { "l", "<Right>" } },
     max_label = 80,     -- caracteres por etiqueta
