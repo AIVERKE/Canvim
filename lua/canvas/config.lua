@@ -2,8 +2,21 @@ local M = {}
 
 ---@class canvas.Config
 M.defaults = {
-  -- Abrir los *.canvas directamente en la vista de árbol.
+  -- Abrir los *.canvas directamente en el plugin.
   auto_open = true,
+  -- Vista al abrir: "map" (mapa mental) o "tree" (árbol). `gm` alterna.
+  default_view = "map",
+  -- Mapa mental: ancho máximo de cada caja (0 = sin límite: la primera línea
+  -- del nodo se ve completa) y separación entre cajas (columnas entre
+  -- niveles, filas entre ramas).
+  map = { max_width = 0, hgap = 6, vgap = 1 },
+  -- Movimiento entre cajas en el mapa mental.
+  map_keys = {
+    left = { "h", "<Left>" },
+    down = { "j", "<Down>" },
+    up = { "k", "<Up>" },
+    right = { "l", "<Right>" },
+  },
   -- Longitud máxima (en caracteres) de la etiqueta de cada nodo en el árbol.
   max_label = 80,
   -- Espacios por nivel de profundidad.
@@ -33,6 +46,10 @@ M.defaults = {
     width = 0.6, -- fracción de las columnas
     max_height = 0.7, -- fracción de las filas
     border = "rounded",
+    -- Números de línea en el editor de nodos. `relativenumber = nil` sigue
+    -- la opción global de Neovim.
+    number = true,
+    relativenumber = nil,
   },
   -- Tamaño y separación (en px del lienzo) de los nodos nuevos.
   new_node = { width = 250, height = 60, gap = 80, vgap = 40 },
@@ -55,6 +72,7 @@ M.defaults = {
     undo = "u",
     redo = "<C-r>",
     reload = "R",
+    toggle_view = "gm",
     help = "g?",
   },
 }
@@ -69,6 +87,9 @@ function M.set(opts)
   -- Las listas de atajos se reemplazan, no se mezclan por índice.
   for action, lhs in pairs(opts.keymaps or {}) do
     M.options.keymaps[action] = lhs
+  end
+  for dir, lhs in pairs(opts.map_keys or {}) do
+    M.options.map_keys[dir] = lhs
   end
   return M.options
 end

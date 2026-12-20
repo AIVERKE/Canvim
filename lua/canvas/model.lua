@@ -481,12 +481,20 @@ function Model:add_child(parent_id, text)
   return node.id
 end
 
---- Nodo nuevo sin padre, debajo de `near_id` (para hermanos de una raíz).
+--- Nodo nuevo sin padre: debajo de `near_id` o, sin él, debajo de todo el
+--- lienzo.
 function Model:add_root(near_id, text)
-  local n = self.by_id[near_id]
+  local n = near_id and self.by_id[near_id]
+  local vgap = config.options.new_node.vgap
   local x, y = 0, 0
   if n then
-    x, y = n.x, n.y + n.height + config.options.new_node.vgap
+    x, y = n.x, n.y + n.height + vgap
+  elseif #self.doc.nodes > 0 then
+    x, y = math.huge, -math.huge
+    for _, o in ipairs(self.doc.nodes) do
+      x = math.min(x, o.x)
+      y = math.max(y, o.y + o.height + vgap)
+    end
   end
   return self:add_node({ text = text, x = x, y = y }).id
 end
