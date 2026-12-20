@@ -66,6 +66,14 @@ function M.open(opts)
   local win = vim.api.nvim_open_win(buf, true, cfg)
   vim.wo[win].wrap = true
   vim.wo[win].linebreak = true
+  -- Números de línea para saltar rápido (5j, 12G…); "minimal" los quita.
+  local fopts = config.options.float
+  local rel = fopts.relativenumber
+  if rel == nil then
+    rel = vim.go.relativenumber
+  end
+  vim.wo[win].number = fopts.number ~= false
+  vim.wo[win].relativenumber = rel and true or false
   vim.bo[buf].filetype = opts.filetype or "markdown"
 
   local done = false

@@ -46,6 +46,10 @@ M.defaults = {
     width = 0.6, -- fracción de las columnas
     max_height = 0.7, -- fracción de las filas
     border = "rounded",
+    -- Números de línea en el editor de nodos. `relativenumber = nil` sigue
+    -- la opción global de Neovim.
+    number = true,
+    relativenumber = nil,
   },
   -- Tamaño y separación (en px del lienzo) de los nodos nuevos.
   new_node = { width = 250, height = 60, gap = 80, vgap = 40 },

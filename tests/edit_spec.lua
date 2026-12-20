@@ -19,11 +19,23 @@ describe("canvas.edit", function()
     })
     assert.are.equal("markdown", vim.bo[buf].filetype)
     assert.are.equal("editor", vim.api.nvim_win_get_config(win).relative)
+    assert.is_true(vim.wo[win].number)
+    assert.are.equal(vim.go.relativenumber, vim.wo[win].relativenumber)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "nuevo", "texto", "", "" })
     vim.cmd("silent write")
     h.flush()
     assert.are.equal("nuevo\ntexto", saved)
     assert.is_false(vim.api.nvim_win_is_valid(win))
+  end)
+
+  it("los números de línea se pueden configurar", function()
+    local fopts = require("canvas.config").options.float
+    fopts.number, fopts.relativenumber = false, true
+    local _, win = edit.open({ title = "t", text = "a\nb", on_save = function() end })
+    assert.is_false(vim.wo[win].number)
+    assert.is_true(vim.wo[win].relativenumber)
+    fopts.number, fopts.relativenumber = true, nil
+    vim.api.nvim_win_close(win, true)
   end)
 
   it("q sin cambios cierra sin guardar", function()

@@ -83,7 +83,7 @@ La caja actual se resalta. Las cajas con borde punteado (`┄`) y `↪` son nodo
 
 `gc` usa Telescope (búsqueda difusa por el texto de los nodos) si está instalado; si no, `vim.ui.select`.
 
-En el editor flotante: `:w` o `<C-s>` guarda y cierra; `q` o `<Esc>` cierra (pregunta si hay cambios). Si dejas vacío un nodo nuevo, no se crea.
+En el editor flotante (con números de línea, relativos si así usas Neovim, para saltar con `5j` o `12G`): `:w` o `<C-s>` guarda y cierra; `q` o `<Esc>` cierra (pregunta si hay cambios). Si dejas vacío un nodo nuevo, no se crea.
 
 ### Comandos
 
@@ -127,7 +127,7 @@ require("canvas").setup({
   undo_limit = 100,
   icons = { open = "▾", closed = "▸", leaf = "•", ref = "↪", group = "▣", file = "📄", link = "🔗", edge = "↔" },
   colors = { ["1"] = "#fb464c", ["2"] = "#e9973f", ["3"] = "#e0de71", ["4"] = "#44cf6e", ["5"] = "#53dfdd", ["6"] = "#a882ff" },
-  float = { width = 0.6, max_height = 0.7, border = "rounded" },
+  float = { width = 0.6, max_height = 0.7, border = "rounded", number = true, relativenumber = nil }, -- nil = como tu Neovim
   new_node = { width = 250, height = 60, gap = 80, vgap = 40 },
   keymaps = { edit = "<CR>", add_child = "o", connect = "gc", connections = "gC" --[[ … ]] }, -- false desactiva un atajo
 })
