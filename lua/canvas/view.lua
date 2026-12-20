@@ -636,10 +636,12 @@ function M.read(buf, path)
     end)
     return
   end
+  -- Siempre: `:bdelete` borra los atajos locales pero conserva el número de
+  -- buffer (y nuestro estado), así que al reabrirlo hay que ponerlos de nuevo.
+  set_keymaps(buf)
   if not st then
     st = { buf = buf, collapsed = {}, map = {} }
     M.states[buf] = st
-    set_keymaps(buf)
     vim.api.nvim_create_autocmd("BufWipeout", {
       buffer = buf,
       once = true,

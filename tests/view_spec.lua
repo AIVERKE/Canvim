@@ -43,6 +43,22 @@ describe("canvas.view", function()
     }, h.lines())
   end)
 
+  it("conserva los atajos al cerrar (:bd) y reabrir el archivo", function()
+    local function maps()
+      local res = {}
+      for _, mp in ipairs(vim.api.nvim_buf_get_keymap(0, "n")) do
+        res[mp.lhs] = true
+      end
+      return res
+    end
+    assert.is_true(maps()["<CR>"])
+    vim.cmd("bdelete")
+    vim.cmd.edit(vim.fn.fnameescape(path))
+    local m = maps()
+    assert.is_true(m["<CR>"] and m["o"] and m["K"] and m["<Tab>"])
+    assert.are.equal("▾ A raíz", h.lines()[1])
+  end)
+
   it("muestra las conexiones sin dirección como texto virtual", function()
     local marks = vim.api.nvim_buf_get_extmarks(buf, -1, { 0, 0 }, { 0, -1 }, { details = true })
     local virt
