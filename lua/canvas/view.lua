@@ -1,0 +1,708 @@
+-- Buffer con la vista de árbol de un .canvas.
+local config = require("canvas.config")
+local model_mod = require("canvas.model")
+local tree = require("canvas.tree")
+local edit = require("canvas.edit")
+
+local M = {}
+
+local ns = vim.api.nvim_create_namespace("canvas.nvim")
+
+---@class canvas.State
+---@field buf integer
+---@field path string
+---@field model canvas.Model
+---@field collapsed table<string, boolean>
+---@field map table<integer, canvas.Entry> línea (1-based) → entrada
+---@field mark? { id: string, parent?: string }
+
+---@class canvas.Entry
+---@field item canvas.Item
+---@field depth integer
+---@field parent? canvas.Item
+---@field parent_lnum? integer
+
+---@type table<integer, canvas.State>
+M.states = {}
+
+------------------------------------------------------------------------------
+-- Resaltado
+------------------------------------------------------------------------------
+
+local hex_groups = {}
+
+function M.setup_highlights()
+  local set = function(name, val)
+    val.default = true
+    vim.api.nvim_set_hl(0, name, val)
+  end
+  set("CanvasIcon", { link = "Special" })
+  set("CanvasRef", { link = "Comment" })
+  set("CanvasEdgeLabel", { link = "Comment" })
+  set("CanvasLink", { link = "Comment" })
+  set("CanvasGroup", { link = "Title" })
+  set("CanvasEmpty", { link = "Comment" })
+  set("CanvasMarked", { link = "Visual" })
+  for k, hex in pairs(config.options.colors) do
+    set("CanvasColor" .. k, { fg = hex })
+  end
+  hex_groups = {}
+end
+
+local function color_hl(color)
+  if not color or color == "" then
+    return nil
+  end
+  if color:match("^%d$") then
+    return "CanvasColor" .. color
+  end
+  local hex = color:match("^#(%x%x%x%x%x%x)$")
+  if not hex then
+    return nil
+  end
+  local name = "CanvasHex" .. hex:lower()
+  if not hex_groups[name] then
+    vim.api.nvim_set_hl(0, name, { fg = "#" .. hex })
+    hex_groups[name] = true
+  end
+  return name
+end
+
+------------------------------------------------------------------------------
+-- Render
+------------------------------------------------------------------------------
+
+local function same_path(a, b)
+  a, b = vim.fs.normalize(a), vim.fs.normalize(b)
+  if vim.fn.has("win32") == 1 then
+    return a:lower() == b:lower()
+  end
+  return a == b
+end
+
+--- Abre los ancestros plegados de `id` para que sea visible.
+local function reveal(st, items, id, path)
+  path = path or {}
+  for _, item in ipairs(items) do
+    if item.id == id and item.kind ~= "ref" then
+      for _, p in ipairs(path) do
+        st.collapsed[p] = nil
+      end
+      return true
+    end
+    table.insert(path, item.id)
+    if reveal(st, item.children, id, path) then
+      return true
+    end
+    table.remove(path)
+  end
+  return false
+end
+
+---@param buf integer
+---@param opts? { focus?: string }
+function M.render(buf, opts)
+  opts = opts or {}
+  local st = M.states[buf]
+  if not st or not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  local o = config.options
+  local icons = o.icons
+  local m = st.model
+  local items = tree.build(m)
+
+  -- Nodo bajo el cursor antes de redibujar, para volver a él.
+  local win = vim.fn.bufwinid(buf)
+  local cur_lnum = win ~= -1 and vim.api.nvim_win_get_cursor(win)[1] or 1
+  local focus = opts.focus
+  local focus_kind
+  if not focus and st.map[cur_lnum] then
+    focus = st.map[cur_lnum].item.id
+    focus_kind = st.map[cur_lnum].item.kind
+  end
+  if opts.focus then
+    reveal(st, items, opts.focus)
+  end
+
+  local lines, hls, virts, map = {}, {}, {}, {}
+  local function emit(item, depth, parent, parent_lnum)
+    local indent = string.rep(" ", depth * o.indent)
+    local icon
+    if item.kind == "ref" then
+      icon = icons.ref
+    elseif #item.children > 0 then
+      icon = st.collapsed[item.id] and icons.closed or icons.open
+    else
+      icon = icons.leaf
+    end
+    local prefix = indent .. icon .. " "
+    if item.kind == "group" then
+      prefix = prefix .. icons.group .. " "
+    end
+    local edge = item.edge_label and item.edge_label ~= "" and ("[" .. item.edge_label .. "] ") or ""
+    local label = item.node and tree.label(item.node) or ("(" .. item.id .. ")")
+    local line = prefix .. edge .. label
+    lines[#lines + 1] = line
+    local lnum = #lines
+    map[lnum] = { item = item, depth = depth, parent = parent, parent_lnum = parent_lnum }
+
+    local l0 = lnum - 1
+    hls[#hls + 1] = { l0, #indent, #indent + #icon, "CanvasIcon" }
+    if edge ~= "" then
+      hls[#hls + 1] = { l0, #prefix, #prefix + #edge, "CanvasEdgeLabel" }
+    end
+    local label_hl
+    if item.kind == "ref" then
+      label_hl = "CanvasRef"
+    elseif item.kind == "group" then
+      label_hl = color_hl(item.node and item.node.color) or "CanvasGroup"
+    else
+      label_hl = color_hl(item.node and item.node.color)
+    end
+    if label_hl then
+      hls[#hls + 1] = { l0, #prefix + #edge, #line, label_hl }
+    end
+    if st.mark and st.mark.id == item.id and item.kind ~= "ref" then
+      hls[#hls + 1] = { l0, #indent, #line, "CanvasMarked" }
+    end
+    if item.links and #item.links > 0 then
+      local parts = {}
+      for _, l in ipairs(item.links) do
+        local other = m.by_id[l.id]
+        local s = icons.edge .. " " .. (other and tree.label(other, 30) or l.id)
+        if l.label and l.label ~= "" then
+          s = s .. " (" .. l.label .. ")"
+        end
+        parts[#parts + 1] = s
+      end
+      virts[#virts + 1] = { l0, "  " .. table.concat(parts, "  ") }
+    end
+
+    if item.kind ~= "ref" and not st.collapsed[item.id] then
+      for _, c in ipairs(item.children) do
+        emit(c, depth + 1, item, lnum)
+      end
+    end
+  end
+  for _, item in ipairs(items) do
+    emit(item, 0, nil, nil)
+  end
+
+  if #lines == 0 then
+    lines = { "(lienzo vacío — pulsa " .. tostring(o.keymaps.add_child) .. " para crear un nodo)" }
+    hls = { { 0, 0, #lines[1], "CanvasEmpty" } }
+  end
+
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].modified = m:is_dirty()
+  st.map = map
+
+  vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+  for _, h in ipairs(hls) do
+    vim.api.nvim_buf_set_extmark(buf, ns, h[1], h[2], { end_col = h[3], hl_group = h[4] })
+  end
+  for _, v in ipairs(virts) do
+    vim.api.nvim_buf_set_extmark(buf, ns, v[1], 0, { virt_text = { { v[2], "CanvasLink" } } })
+  end
+
+  -- Restaurar el cursor.
+  if win ~= -1 then
+    local target
+    if focus then
+      for lnum, e in pairs(map) do
+        if e.item.id == focus and (not focus_kind or e.item.kind == focus_kind) then
+          if not target or lnum < target then
+            target = lnum
+          end
+        end
+      end
+      if not target then
+        for lnum, e in pairs(map) do
+          if e.item.id == focus and (not target or lnum < target) then
+            target = lnum
+          end
+        end
+      end
+    end
+    target = math.min(target or cur_lnum, #lines)
+    local col = 0
+    if map[target] then
+      col = map[target].depth * o.indent
+    end
+    vim.api.nvim_win_set_cursor(win, { target, col })
+  end
+end
+
+------------------------------------------------------------------------------
+-- Acciones
+------------------------------------------------------------------------------
+
+local function state(buf)
+  buf = buf or vim.api.nvim_get_current_buf()
+  return M.states[buf], buf
+end
+
+local function entry_at_cursor(buf)
+  local st = M.states[buf]
+  local win = vim.fn.bufwinid(buf)
+  if not st or win == -1 then
+    return nil
+  end
+  return st.map[vim.api.nvim_win_get_cursor(win)[1]]
+end
+
+local function notify(msg, level)
+  vim.notify(msg, level or vim.log.levels.INFO, { title = "canvas.nvim" })
+end
+
+--- Ejecuta una modificación del modelo y redibuja.
+local function change(buf, fn, focus_fn)
+  local st = M.states[buf]
+  local ok, res = pcall(st.model.apply, st.model, fn)
+  if not ok then
+    notify(tostring(res), vim.log.levels.ERROR)
+    return
+  end
+  M.render(buf, { focus = focus_fn and focus_fn(res) or nil })
+  return res
+end
+
+M.actions = {}
+
+function M.actions.edit(buf)
+  local e = entry_at_cursor(buf)
+  if not e then
+    return
+  end
+  local item = e.item
+  if item.kind == "ref" then
+    M.render(buf, { focus = item.id })
+    return
+  end
+  local node = item.node
+  local field = model_mod.content_field(node)
+  edit.open({
+    title = tree.label(node, 50),
+    text = node[field] or "",
+    filetype = field == "text" and "markdown" or "text",
+    on_save = function(text)
+      local cur = M.states[buf] and M.states[buf].model:node(item.id)
+      if not cur or text == (cur[field] or "") then
+        return
+      end
+      change(buf, function(m)
+        m:set_content(item.id, text)
+      end)
+    end,
+  })
+end
+
+function M.actions.preview(buf)
+  local e = entry_at_cursor(buf)
+  if not e or not e.item.node then
+    return
+  end
+  local node = e.item.node
+  local field = model_mod.content_field(node)
+  edit.preview(tree.label(node, 50), node[field] or "", field == "text" and "markdown" or "text")
+end
+
+function M.actions.toggle(buf)
+  local st = M.states[buf]
+  local e = entry_at_cursor(buf)
+  if not e or e.item.kind == "ref" or #e.item.children == 0 then
+    return
+  end
+  st.collapsed[e.item.id] = not st.collapsed[e.item.id] or nil
+  M.render(buf, { focus = e.item.id })
+end
+
+function M.actions.collapse_all(buf)
+  local st = M.states[buf]
+  local function walk(items)
+    for _, it in ipairs(items) do
+      if it.kind ~= "ref" and #it.children > 0 then
+        st.collapsed[it.id] = true
+        walk(it.children)
+      end
+    end
+  end
+  walk(tree.build(st.model))
+  local e = entry_at_cursor(buf)
+  -- Volver al ancestro de primer nivel del nodo actual.
+  local win = vim.fn.bufwinid(buf)
+  if e and win ~= -1 then
+    local lnum = vim.api.nvim_win_get_cursor(win)[1]
+    while st.map[lnum] and st.map[lnum].parent_lnum do
+      lnum = st.map[lnum].parent_lnum
+    end
+    if st.map[lnum] then
+      M.render(buf, { focus = st.map[lnum].item.id })
+      return
+    end
+  end
+  M.render(buf)
+end
+
+function M.actions.expand_all(buf)
+  M.states[buf].collapsed = {}
+  M.render(buf)
+end
+
+local function prompt_new(buf, title, create)
+  edit.open({
+    title = title,
+    text = "",
+    insert = true,
+    on_save = function(text)
+      if not M.states[buf] or text:match("^%s*$") then
+        return
+      end
+      change(buf, function(m)
+        return create(m, text)
+      end, function(id)
+        return id
+      end)
+    end,
+  })
+end
+
+function M.actions.add_child(buf)
+  local st = M.states[buf]
+  local e = entry_at_cursor(buf)
+  if not e then
+    prompt_new(buf, "Nuevo nodo", function(m, text)
+      return m:add_root(nil, text)
+    end)
+    return
+  end
+  local item = e.item
+  st.collapsed[item.id] = nil
+  if item.kind == "group" then
+    prompt_new(buf, "Nuevo nodo en " .. tree.label(item.node, 40), function(m, text)
+      return m:add_in_group(item.id, text)
+    end)
+  else
+    prompt_new(buf, "Nuevo hijo de " .. tree.label(item.node, 40), function(m, text)
+      return m:add_child(item.id, text)
+    end)
+  end
+end
+
+function M.actions.add_sibling(buf)
+  local e = entry_at_cursor(buf)
+  if not e then
+    return M.actions.add_child(buf)
+  end
+  local parent = e.parent
+  if parent and parent.kind == "group" then
+    prompt_new(buf, "Nuevo nodo en " .. tree.label(parent.node, 40), function(m, text)
+      return m:add_in_group(parent.id, text)
+    end)
+  elseif parent then
+    prompt_new(buf, "Nuevo hijo de " .. tree.label(parent.node, 40), function(m, text)
+      return m:add_child(parent.id, text)
+    end)
+  else
+    prompt_new(buf, "Nuevo nodo raíz", function(m, text)
+      return m:add_root(e.item.id, text)
+    end)
+  end
+end
+
+function M.actions.delete(buf)
+  local st = M.states[buf]
+  local e = entry_at_cursor(buf)
+  if not e then
+    return
+  end
+  local item = e.item
+  if item.kind == "ref" then
+    if e.parent and e.parent.kind == "node" then
+      change(buf, function(m)
+        m:unlink(e.parent.id, item.id)
+      end)
+      notify("Conexión eliminada (u para deshacer)")
+    end
+    return
+  end
+  if item.kind == "group" then
+    change(buf, function(m)
+      m:delete(item.id)
+    end)
+    notify("Grupo eliminado; su contenido se conserva (u para deshacer)")
+    return
+  end
+  if #st.model:children(item.id) == 0 then
+    change(buf, function(m)
+      m:delete(item.id)
+    end)
+    return
+  end
+  vim.ui.select({ "Solo el nodo", "Nodo y subárbol" }, { prompt = "¿Qué borrar?" }, function(_, idx)
+    if not idx or not M.states[buf] then
+      return
+    end
+    local n = change(buf, function(m)
+      return m:delete(item.id, { subtree = idx == 2 })
+    end)
+    if n then
+      notify(("%d nodo(s) eliminado(s) (u para deshacer)"):format(n))
+    end
+  end)
+end
+
+function M.actions.mark(buf)
+  local st = M.states[buf]
+  local e = entry_at_cursor(buf)
+  if not e or e.item.kind ~= "node" then
+    return
+  end
+  if st.mark and st.mark.id == e.item.id then
+    st.mark = nil
+  else
+    st.mark = { id = e.item.id, parent = e.parent and e.parent.kind == "node" and e.parent.id or nil }
+    notify("Nodo marcado: ve al nuevo padre y pulsa " .. tostring(config.options.keymaps.move))
+  end
+  M.render(buf)
+end
+
+function M.actions.move(buf)
+  local st = M.states[buf]
+  local e = entry_at_cursor(buf)
+  if not st.mark then
+    notify("Primero marca un nodo con " .. tostring(config.options.keymaps.mark), vim.log.levels.WARN)
+    return
+  end
+  if not e or e.item.kind == "group" then
+    notify("El destino debe ser un nodo", vim.log.levels.WARN)
+    return
+  end
+  local mark = st.mark
+  st.mark = nil
+  change(buf, function(m)
+    m:move(mark.id, e.item.id, mark.parent)
+  end, function()
+    return mark.id
+  end)
+end
+
+local COLOR_NAMES = { "Rojo", "Naranja", "Amarillo", "Verde", "Cian", "Morado" }
+
+function M.actions.color(buf)
+  local e = entry_at_cursor(buf)
+  if not e or e.item.kind == "ref" then
+    return
+  end
+  local choices = { "Sin color" }
+  for i, name in ipairs(COLOR_NAMES) do
+    choices[#choices + 1] = i .. " · " .. name
+  end
+  choices[#choices + 1] = "Personalizado (#rrggbb)"
+  local id = e.item.id
+  vim.ui.select(choices, { prompt = "Color del nodo" }, function(_, idx)
+    if not idx or not M.states[buf] then
+      return
+    end
+    local function apply(c)
+      change(buf, function(m)
+        m:set_color(id, c)
+      end)
+    end
+    if idx == 1 then
+      apply(nil)
+    elseif idx <= 7 then
+      apply(tostring(idx - 1))
+    else
+      vim.ui.input({ prompt = "Color (#rrggbb): " }, function(input)
+        if input and input:match("^#%x%x%x%x%x%x$") then
+          apply(input:lower())
+        elseif input then
+          notify("Color inválido: " .. input, vim.log.levels.WARN)
+        end
+      end)
+    end
+  end)
+end
+
+function M.actions.parent(buf)
+  local e = entry_at_cursor(buf)
+  local win = vim.fn.bufwinid(buf)
+  if e and e.parent_lnum and win ~= -1 then
+    vim.api.nvim_win_set_cursor(win, { e.parent_lnum, M.states[buf].map[e.parent_lnum].depth * config.options.indent })
+  end
+end
+
+function M.actions.undo(buf)
+  if M.states[buf].model:undo() then
+    M.render(buf)
+  else
+    notify("Nada que deshacer")
+  end
+end
+
+function M.actions.redo(buf)
+  if M.states[buf].model:redo() then
+    M.render(buf)
+  else
+    notify("Nada que rehacer")
+  end
+end
+
+function M.actions.reload(buf)
+  if vim.bo[buf].modified then
+    local c = vim.fn.confirm("Hay cambios sin guardar. ¿Recargar desde disco?", "&Recargar\n&Cancelar", 2)
+    if c ~= 1 then
+      return
+    end
+  end
+  vim.api.nvim_buf_call(buf, function()
+    vim.cmd.edit({ bang = true })
+  end)
+end
+
+local HELP = {
+  { "edit", "Editar nodo (en ↪ salta al original)" },
+  { "preview", "Ver texto completo" },
+  { "toggle", "Plegar / desplegar" },
+  { "collapse_all", "Plegar todo" },
+  { "expand_all", "Desplegar todo" },
+  { "add_child", "Nuevo hijo" },
+  { "add_sibling", "Nuevo hermano" },
+  { "delete", "Borrar nodo (en ↪ borra la conexión)" },
+  { "mark", "Marcar nodo para mover" },
+  { "move", "Mover el marcado como hijo de este" },
+  { "color", "Cambiar color" },
+  { "parent", "Ir al padre" },
+  { "undo", "Deshacer" },
+  { "redo", "Rehacer" },
+  { "reload", "Recargar desde disco" },
+  { "help", "Esta ayuda" },
+}
+
+function M.actions.help()
+  local lines = {}
+  for _, h in ipairs(HELP) do
+    local lhs = config.options.keymaps[h[1]]
+    if lhs then
+      lhs = type(lhs) == "table" and table.concat(lhs, " ") or lhs
+      lines[#lines + 1] = ("%-14s %s"):format(lhs, h[2])
+    end
+  end
+  lines[#lines + 1] = ""
+  lines[#lines + 1] = (":w guarda el .canvas · :CanvasRaw muestra el JSON")
+  edit.preview("canvas.nvim — atajos", table.concat(lines, "\n"), "text")
+end
+
+------------------------------------------------------------------------------
+-- Ciclo de vida del buffer
+------------------------------------------------------------------------------
+
+local function set_keymaps(buf)
+  for action, lhs in pairs(config.options.keymaps) do
+    if lhs and M.actions[action] then
+      for _, key in ipairs(type(lhs) == "table" and lhs or { lhs }) do
+        vim.keymap.set("n", key, function()
+          M.actions[action](buf)
+        end, { buffer = buf, nowait = true, silent = true, desc = "canvas: " .. action })
+      end
+    end
+  end
+end
+
+--- Carga `path` en `buf` como vista de árbol (BufReadCmd).
+---@param buf integer
+---@param path string
+function M.read(buf, path)
+  local st = M.states[buf]
+  local ok, m = pcall(model_mod.load, path)
+  if not ok then
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+      "No se pudo abrir el lienzo:",
+      "  " .. tostring(m),
+      "",
+      "Usa :CanvasRaw para ver y corregir el JSON.",
+    })
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].modified = false
+    vim.bo[buf].buftype = "nofile"
+    -- Fuera del autocmd: un error dentro de BufReadCmd aborta el :edit.
+    vim.schedule(function()
+      notify(tostring(m), vim.log.levels.ERROR)
+    end)
+    return
+  end
+  if not st then
+    st = { buf = buf, collapsed = {}, map = {} }
+    M.states[buf] = st
+    set_keymaps(buf)
+    vim.api.nvim_create_autocmd("BufWipeout", {
+      buffer = buf,
+      once = true,
+      callback = function()
+        M.states[buf] = nil
+      end,
+    })
+  end
+  st.path, st.model, st.mark = path, m, nil
+  M.setup_highlights()
+  local bo = vim.bo[buf]
+  bo.buftype = "acwrite"
+  bo.swapfile = false
+  bo.undolevels = -1
+  bo.filetype = "canvas"
+  local win = vim.fn.bufwinid(buf)
+  if win ~= -1 then
+    vim.wo[win].wrap = false
+    vim.wo[win].cursorline = true
+    vim.wo[win].foldenable = false
+    vim.wo[win].spell = false
+  end
+  M.render(buf)
+end
+
+--- Guarda el lienzo (BufWriteCmd). Con otra ruta guarda una copia.
+---@param buf integer
+---@param afile string
+function M.write(buf, afile)
+  local st = M.states[buf]
+  if not st then
+    return
+  end
+  local target = vim.fn.fnamemodify(afile:gsub("^canvas://", ""), ":p")
+  local as_copy = not same_path(target, st.path)
+  local ok, err = st.model:save(as_copy and { path = target } or nil)
+  if not ok and err == "changed" then
+    local c = vim.fn.confirm(
+      "El archivo cambió en disco desde que se abrió (¿Obsidian?).\n¿Sobrescribirlo?",
+      "&Sobrescribir\n&Cancelar",
+      2
+    )
+    if c ~= 1 then
+      return
+    end
+    ok, err = st.model:save({ force = true })
+  end
+  if not ok then
+    notify("No se pudo guardar: " .. tostring(err), vim.log.levels.ERROR)
+    return
+  end
+  vim.bo[buf].modified = st.model:is_dirty()
+  notify(("%s «%s»"):format(as_copy and "Copia guardada en" or "Guardado", vim.fn.fnamemodify(target, ":~:.")))
+end
+
+--- Estado del buffer que muestra `path`, si hay uno.
+function M.find(path)
+  for buf, st in pairs(M.states) do
+    if st.path and same_path(st.path, path) then
+      return st, buf
+    end
+  end
+end
+
+M.state = state
+return M

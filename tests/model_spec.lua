@@ -1,0 +1,172 @@
+local model = require("canvas.model")
+local json = require("canvas.json")
+local h = require("tests.helpers")
+
+local function ids(list)
+  local res = {}
+  for _, n in ipairs(list) do
+    res[#res + 1] = n.id
+  end
+  table.sort(res)
+  return res
+end
+
+describe("canvas.model", function()
+  local m
+  before_each(function()
+    m = model.load(h.tmp_copy("tree.canvas"))
+  end)
+
+  it("carga nodos, aristas e índices", function()
+    assert.are.equal(10, #m.doc.nodes)
+    assert.are.equal(8, #m.doc.edges)
+    assert.are.equal("A raíz", m:node("A").text)
+    assert.are.same({ "B", "C", "D" }, (function()
+      local r = ids(m:children("A"))
+      table.insert(r, m:children("B")[1].id)
+      return r
+    end)())
+    assert.is_false(m:is_dirty())
+  end)
+
+  it("un archivo inexistente es un lienzo vacío", function()
+    local e = model.load(vim.fn.tempname() .. ".canvas")
+    assert.are.equal(0, #e.doc.nodes)
+    assert.are.equal('{\n\t"nodes":[],\n\t"edges":[]\n}', e:encode())
+  end)
+
+  it("respeta la dirección de las flechas", function()
+    local o = model.load(h.tmp_copy("obsidian.canvas"))
+    -- e3: flecha solo en fromEnd → web es hijo de root
+    assert.are.same({ "img", "web" }, ids(o:children("root")))
+    assert.are.equal("none", model.edge_dir(o.doc.edges[2]))
+  end)
+
+  it("add_child coloca el nodo a la derecha o bajo el hijo más bajo", function()
+    local id = m:apply(function(mm)
+      return mm:add_child("D", "nuevo")
+    end)
+    local n = m:node(id)
+    assert.are.equal(600 + 200 + 80, n.x)
+    assert.are.equal(0, n.y)
+    assert.are.same({ id }, ids(m:children("D")))
+    local e = m.out["D"][1]
+    assert.are.equal("right", e.fromSide)
+    assert.are.equal("left", e.toSide)
+
+    local id2 = m:apply(function(mm)
+      return mm:add_child("A", "otro")
+    end)
+    local b = m:node("B")
+    assert.are.equal(b.x, m:node(id2).x)
+    assert.are.equal(b.y + b.height + 40, m:node(id2).y)
+    assert.are.equal(16, #id2)
+    assert.truthy(id2:match("^%x+$"))
+  end)
+
+  it("add_in_group agranda el grupo si hace falta", function()
+    local id = m:apply(function(mm)
+      return mm:add_in_group("grp", "dentro")
+    end)
+    local g, n = m:node("grp"), m:node(id)
+    assert.are.equal(1800, n.y) -- debajo de I (1700 + 60 + 40)
+    assert.is_true(g.y + g.height >= n.y + n.height)
+  end)
+
+  it("delete quita el nodo y sus aristas", function()
+    m:apply(function(mm)
+      mm:delete("B")
+    end)
+    assert.is_nil(m:node("B"))
+    for _, e in ipairs(m.doc.edges) do
+      assert.is_true(e.fromNode ~= "B" and e.toNode ~= "B")
+    end
+    assert.is_not_nil(m:node("D"))
+  end)
+
+  it("delete con subárbol conserva los nodos con otro padre", function()
+    local n = m:apply(function(mm)
+      return mm:delete("B", { subtree = true })
+    end)
+    assert.are.equal(1, n)
+    assert.is_not_nil(m:node("D")) -- también cuelga de C
+    m:apply(function(mm)
+      mm:delete("A", { subtree = true })
+    end)
+    assert.is_nil(m:node("C"))
+    assert.is_nil(m:node("D"))
+    assert.is_not_nil(m:node("G")) -- unido sin flecha
+  end)
+
+  it("move cambia el padre y evita ciclos", function()
+    m:apply(function(mm)
+      mm:move("D", "G", "B")
+    end)
+    assert.are.same({ "D" }, ids(m:children("G")))
+    assert.are.same({}, ids(m:children("B")))
+    local ok, err = pcall(m.apply, m, function(mm)
+      mm:move("A", "D", nil)
+    end)
+    assert.is_false(ok)
+    assert.truthy(tostring(err):find("subárbol"))
+    -- el fallo no deja cambios a medias
+    assert.are.same({ "D" }, ids(m:children("G")))
+  end)
+
+  it("set_content y set_color según el tipo de nodo", function()
+    m:apply(function(mm)
+      mm:set_content("A", "texto\nnuevo")
+      mm:set_content("grp", "Otro grupo")
+      mm:set_color("A", "4")
+    end)
+    assert.are.equal("texto\nnuevo", m:node("A").text)
+    assert.are.equal("Otro grupo", m:node("grp").label)
+    assert.are.equal("4", m:node("A").color)
+  end)
+
+  it("deshace y rehace", function()
+    local original = m:encode()
+    m:apply(function(mm)
+      mm:set_content("A", "cambio")
+    end)
+    assert.is_true(m:is_dirty())
+    assert.is_true(m:undo())
+    assert.are.equal(original, m:encode())
+    assert.is_false(m:is_dirty())
+    assert.is_true(m:redo())
+    assert.are.equal("cambio", m:node("A").text)
+    assert.is_false(m:redo())
+  end)
+
+  it("guarda con formato Obsidian y detecta cambios externos", function()
+    m:apply(function(mm)
+      mm:set_content("A", "guardado")
+    end)
+    assert.is_true(m:save())
+    assert.is_false(m:is_dirty())
+    local disk = json.decode(h.read(m.path))
+    assert.are.equal("guardado", disk.nodes[1].text)
+
+    -- Otro programa modifica el archivo.
+    vim.wait(20)
+    h.write(m.path, h.read(m.path) .. " ")
+    vim.uv.fs_utime(m.path, os.time() + 5, os.time() + 5)
+    m:apply(function(mm)
+      mm:set_content("A", "otra vez")
+    end)
+    local ok, err = m:save()
+    assert.is_false(ok)
+    assert.are.equal("changed", err)
+    assert.is_true(m:save({ force = true }))
+  end)
+
+  it("guardar como copia no cambia la ruta ni el estado", function()
+    m:apply(function(mm)
+      mm:set_content("A", "copia")
+    end)
+    local copy = vim.fn.tempname() .. ".canvas"
+    assert.is_true(m:save({ path = copy }))
+    assert.is_true(m:is_dirty())
+    assert.are.equal("copia", json.decode(h.read(copy)).nodes[1].text)
+  end)
+end)

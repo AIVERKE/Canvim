@@ -1,0 +1,15 @@
+{
+	"nodes":[
+		{"id":"grp","type":"group","x":-400,"y":-400,"width":1200,"height":900,"label":"1 · Grupo principal"},
+		{"id":"root","type":"text","text":"# Raíz del lienzo\n\nCon \"comillas\", barra \\ y tab\t.","x":-300,"y":-300,"width":300,"height":120,"color":"1"},
+		{"id":"img","type":"file","file":"Attachment/Pasted image 2026.png","x":200,"y":-300,"width":400,"height":194},
+		{"id":"web","type":"link","url":"https://example.com","x":200,"y":0,"width":300,"height":80,"styleAttributes":{},"futureField":[1,2.5,-3e-7,true,null]},
+		{"id":"emoji","type":"text","text":"🚀 Resumen — ñandú\u0001","x":-300,"y":0,"width":250,"height":60,"color":"#a1b2c3"}
+	],
+	"edges":[
+		{"id":"e1","fromNode":"root","fromSide":"right","toNode":"img","toSide":"left"},
+		{"id":"e2","fromNode":"root","fromSide":"bottom","fromEnd":"none","toNode":"emoji","toSide":"top","toEnd":"none","label":"son lo mismo"},
+		{"id":"e3","fromNode":"web","fromSide":"left","fromEnd":"arrow","toNode":"root","toSide":"right","toEnd":"none","color":"4","label":"vuelta"}
+	],
+	"metadata":{"version":"1.0-1.0","frontmatter":{}}
+}

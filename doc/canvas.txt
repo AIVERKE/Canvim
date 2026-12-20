@@ -1,0 +1,142 @@
+*canvas.txt*  Ver y editar archivos .canvas de Obsidian como árbol
+
+==============================================================================
+CONTENIDO                                                     *canvas-contents*
+
+  1. Introducción ........................................ |canvas-intro|
+  2. Uso ................................................. |canvas-usage|
+  3. Atajos .............................................. |canvas-keymaps|
+  4. Comandos ............................................ |canvas-commands|
+  5. Cómo se arma el árbol ............................... |canvas-tree|
+  6. Configuración ....................................... |canvas-config|
+  7. Resaltado ........................................... |canvas-highlights|
+
+==============================================================================
+1. INTRODUCCIÓN                                                  *canvas-intro*
+
+canvas.nvim muestra un archivo JSON Canvas (el formato `.canvas` de Obsidian)
+como un árbol plegable y permite editar cada nodo en una ventana flotante.
+Al guardar se reproduce el formato que escribe Obsidian: si no hubo cambios,
+el archivo queda idéntico byte a byte. Se conservan los campos que el plugin
+no conoce.
+
+==============================================================================
+2. USO                                                           *canvas-usage*
+
+Abre un archivo `*.canvas` con |:edit|. El buffer muestra el árbol, no es
+modificable directamente y tiene 'buftype' "acwrite": |:w| guarda el lienzo
+y `:w otro.canvas` guarda una copia.
+
+Si el archivo cambió en disco desde que se abrió (p. ej. en Obsidian), |:w|
+pide confirmación antes de sobrescribirlo.
+
+==============================================================================
+3. ATAJOS                                                      *canvas-keymaps*
+
+Buffer de árbol (configurables con `keymaps`, ver |canvas-config|):
+
+  <CR>        Editar el nodo en una ventana flotante. Sobre una referencia
+              (↪) salta al nodo original.
+  K           Ver el texto completo del nodo.
+  <Tab> za    Plegar / desplegar.
+  zM  zR      Plegar todo / desplegar todo.
+  o           Nuevo hijo. Sobre un grupo: nodo nuevo dentro del grupo.
+  O           Nuevo hermano (hijo del mismo padre).
+  dd          Borrar el nodo. Si tiene hijos pregunta: solo el nodo o el
+              subárbol (los nodos con otro padre se conservan). Sobre una
+              referencia borra solo la conexión. Sobre un grupo borra el
+              grupo y conserva su contenido.
+  m           Marcar el nodo (otra vez para desmarcar).
+  p           Mover el nodo marcado como hijo del nodo bajo el cursor.
+  cc          Cambiar el color.
+  -           Ir al padre.
+  u  <C-r>    Deshacer / rehacer.
+  R           Recargar desde disco.
+  g?          Ayuda.
+
+Editor flotante:
+
+  :w  <C-s>   Guardar el texto en el nodo y cerrar.
+  q  <Esc>    Cerrar (pregunta si hay cambios sin guardar).
+
+Un nodo nuevo que se cierra vacío no se crea.
+
+==============================================================================
+4. COMANDOS                                                   *canvas-commands*
+
+                                                                 *:CanvasOpen*
+:CanvasOpen [archivo]
+    Abre el archivo (por defecto el actual) en la vista de árbol. Con
+    `auto_open = false`, o si el archivo no termina en `.canvas`, se usa
+    el esquema `canvas://`.
+
+                                                                  *:CanvasRaw*
+:CanvasRaw [archivo]
+    Abre el JSON en un split editable. Al guardarlo se valida, se escribe en
+    disco y la vista de árbol se recarga. Si el árbol tiene cambios sin
+    guardar, se muestran esos cambios.
+
+:checkhealth canvas
+    Comprueba la versión de Neovim y los autocomandos.
+
+==============================================================================
+5. CÓMO SE ARMA EL ÁRBOL                                          *canvas-tree*
+
+- Las aristas con flecha definen padre → hijo. Si la flecha solo está en el
+  extremo `fromEnd`, la relación se invierte.
+- Las aristas sin flecha no estructuran el árbol: se muestran como texto
+  virtual `↔ nodo (etiqueta)` en ambos extremos.
+- Los hijos se ordenan por posición: de arriba abajo y de izquierda a derecha.
+- Un nodo con varios padres o en un ciclo se muestra completo una vez; las
+  demás apariciones son referencias `↪` que no se expanden.
+- Un grupo contiene a los nodos raíz cuyo centro está dentro de él; los
+  grupos anidados se muestran anidados.
+- La etiqueta es la primera línea con contenido, sin marcas markdown; `…`
+  indica que el nodo tiene más texto. Las etiquetas de las aristas aparecen
+  entre corchetes antes del nodo.
+
+Los nodos nuevos se colocan a la derecha del padre, o debajo del hijo más
+bajo si ya tiene hijos, y se conectan por los lados más cercanos. Mover un
+nodo cambia sus conexiones, no su posición.
+
+==============================================================================
+6. CONFIGURACIÓN                                                *canvas-config*
+
+>lua
+  require("canvas").setup({
+    auto_open = true,   -- abrir *.canvas como árbol
+    max_label = 80,     -- caracteres por etiqueta
+    indent = 2,         -- espacios por nivel
+    undo_limit = 100,   -- pasos de deshacer
+    icons = { open = "▾", closed = "▸", leaf = "•", ref = "↪",
+              group = "▣", file = "📄", link = "🔗", edge = "↔" },
+    colors = { ["1"] = "#fb464c", ["2"] = "#e9973f", ["3"] = "#e0de71",
+               ["4"] = "#44cf6e", ["5"] = "#53dfdd", ["6"] = "#a882ff" },
+    float = { width = 0.6, max_height = 0.7, border = "rounded" },
+    new_node = { width = 250, height = 60, gap = 80, vgap = 40 },
+    keymaps = {
+      edit = "<CR>", preview = "K", toggle = { "<Tab>", "za" },
+      collapse_all = "zM", expand_all = "zR", add_child = "o",
+      add_sibling = "O", delete = "dd", mark = "m", move = "p",
+      color = "cc", parent = "-", undo = "u", redo = "<C-r>",
+      reload = "R", help = "g?",
+    },
+  })
+<
+Usa `false` para desactivar un atajo. Una lista de atajos reemplaza a la
+predeterminada.
+
+==============================================================================
+7. RESALTADO                                                *canvas-highlights*
+
+  CanvasColor1..6   Colores de Obsidian (rojo … morado).
+  CanvasIcon        Iconos ▾ ▸ •.
+  CanvasRef         Referencias ↪.
+  CanvasEdgeLabel   [etiqueta] de la arista.
+  CanvasLink        Conexiones sin dirección (texto virtual).
+  CanvasGroup       Cabeceras de grupo sin color.
+  CanvasMarked      Nodo marcado para mover.
+
+Los colores `#rrggbb` de los nodos crean grupos `CanvasHex<rrggbb>`.
+
+ vim:tw=78:ts=8:ft=help:norl:

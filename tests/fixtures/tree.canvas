@@ -1,0 +1,24 @@
+{
+	"nodes":[
+		{"id":"A","type":"text","text":"A raíz","x":0,"y":0,"width":200,"height":60},
+		{"id":"B","type":"text","text":"B abajo","x":300,"y":200,"width":200,"height":60},
+		{"id":"C","type":"text","text":"C arriba","x":300,"y":-200,"width":200,"height":60},
+		{"id":"D","type":"text","text":"D compartido","x":600,"y":0,"width":200,"height":60},
+		{"id":"E","type":"text","text":"E ciclo","x":0,"y":1000,"width":200,"height":60},
+		{"id":"F","type":"text","text":"F ciclo","x":300,"y":1000,"width":200,"height":60},
+		{"id":"G","type":"text","text":"G suelto","x":0,"y":600,"width":200,"height":60},
+		{"id":"grp","type":"group","x":-100,"y":1500,"width":600,"height":400,"label":"Grupo"},
+		{"id":"H","type":"text","text":"H en grupo","x":0,"y":1600,"width":200,"height":60},
+		{"id":"I","type":"text","text":"I hijo de H","x":0,"y":1700,"width":200,"height":60}
+	],
+	"edges":[
+		{"id":"ab","fromNode":"A","fromSide":"right","toNode":"B","toSide":"left","label":"sí"},
+		{"id":"ac","fromNode":"A","fromSide":"right","toNode":"C","toSide":"left"},
+		{"id":"bd","fromNode":"B","fromSide":"right","toNode":"D","toSide":"left"},
+		{"id":"cd","fromNode":"C","fromSide":"right","toNode":"D","toSide":"left"},
+		{"id":"ef","fromNode":"E","fromSide":"right","toNode":"F","toSide":"left"},
+		{"id":"fe","fromNode":"F","fromSide":"left","toNode":"E","toSide":"right"},
+		{"id":"ag","fromNode":"A","fromSide":"bottom","fromEnd":"none","toNode":"G","toSide":"top","toEnd":"none","label":"ver"},
+		{"id":"hi","fromNode":"H","fromSide":"bottom","toNode":"I","toSide":"top"}
+	]
+}
