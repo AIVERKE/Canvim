@@ -4,7 +4,7 @@ end
 vim.g.loaded_canvas = 1
 
 if vim.fn.has("nvim-0.10") == 0 then
-  vim.notify("canvas.nvim necesita Neovim 0.10 o superior", vim.log.levels.ERROR)
+  vim.notify("Canvim necesita Neovim 0.10 o superior", vim.log.levels.ERROR)
   return
 end
 

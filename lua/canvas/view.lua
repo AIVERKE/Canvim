@@ -7,7 +7,7 @@ local mindmap = require("canvas.mindmap")
 
 local M = {}
 
-local ns = vim.api.nvim_create_namespace("canvas.nvim")
+local ns = vim.api.nvim_create_namespace("Canvim")
 
 ---@class canvas.State
 ---@field buf integer
@@ -105,8 +105,8 @@ end
 function M.render_tree(buf, opts)
   opts = opts or {}
   local st = M.states[buf]
-  vim.api.nvim_buf_clear_namespace(buf, vim.api.nvim_create_namespace("canvas.nvim.map"), 0, -1)
-  vim.api.nvim_buf_clear_namespace(buf, vim.api.nvim_create_namespace("canvas.nvim.map.current"), 0, -1)
+  vim.api.nvim_buf_clear_namespace(buf, vim.api.nvim_create_namespace("Canvim.map"), 0, -1)
+  vim.api.nvim_buf_clear_namespace(buf, vim.api.nvim_create_namespace("Canvim.map.current"), 0, -1)
   st.boxes = nil
   local o = config.options
   local icons = o.icons
@@ -265,11 +265,11 @@ local function is_virtual(e)
 end
 
 local function not_a_node()
-  vim.notify("Es la raíz del mapa, no un nodo del lienzo", vim.log.levels.INFO, { title = "canvas.nvim" })
+  vim.notify("Es la raíz del mapa, no un nodo del lienzo", vim.log.levels.INFO, { title = "Canvim" })
 end
 
 local function notify(msg, level)
-  vim.notify(msg, level or vim.log.levels.INFO, { title = "canvas.nvim" })
+  vim.notify(msg, level or vim.log.levels.INFO, { title = "Canvim" })
 end
 
 --- Ejecuta una modificación del modelo y redibuja.
@@ -882,7 +882,7 @@ function M.actions.help(buf)
   end
   lines[#lines + 1] = ""
   lines[#lines + 1] = (":w guarda el .canvas · :CanvasRaw muestra el JSON")
-  edit.preview("canvas.nvim — atajos", table.concat(lines, "\n"), "text", true)
+  edit.preview("Canvim — atajos", table.concat(lines, "\n"), "text", true)
 end
 
 ------------------------------------------------------------------------------

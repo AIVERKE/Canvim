@@ -2,7 +2,7 @@ local M = {}
 
 function M.check()
   local h = vim.health
-  h.start("canvas.nvim")
+  h.start("Canvim")
   if vim.fn.has("nvim-0.10") == 1 then
     h.ok("Neovim " .. tostring(vim.version()))
   else
@@ -20,7 +20,7 @@ function M.check()
   else
     h.info("auto_open = false: usa :CanvasOpen para abrir la vista de árbol")
   end
-  local acmds = vim.api.nvim_get_autocmds({ group = "canvas.nvim", event = "BufReadCmd" })
+  local acmds = vim.api.nvim_get_autocmds({ group = "Canvim", event = "BufReadCmd" })
   if #acmds > 0 then
     h.ok("Autocomandos registrados")
   else

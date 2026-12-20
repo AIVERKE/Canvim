@@ -2,7 +2,7 @@ local config = require("canvas.config")
 
 local M = {}
 
-local group = vim.api.nvim_create_augroup("canvas.nvim", { clear = true })
+local group = vim.api.nvim_create_augroup("Canvim", { clear = true })
 
 local function strip(path)
   return (path:gsub("^canvas://", ""))
@@ -18,7 +18,7 @@ function M._register()
   vim.api.nvim_create_autocmd("BufReadCmd", {
     group = group,
     pattern = patterns,
-    desc = "canvas.nvim: abrir como árbol",
+    desc = "Canvim: abrir como árbol",
     callback = function(ev)
       require("canvas.view").read(ev.buf, vim.fn.fnamemodify(strip(ev.match), ":p"))
     end,
@@ -26,13 +26,13 @@ function M._register()
   vim.api.nvim_create_autocmd({ "BufWriteCmd", "FileWriteCmd" }, {
     group = group,
     pattern = patterns,
-    desc = "canvas.nvim: guardar el lienzo",
+    desc = "Canvim: guardar el lienzo",
     callback = function(ev)
       local view = require("canvas.view")
       if view.states[ev.buf] then
         view.write(ev.buf, ev.match)
       else
-        vim.notify("canvas.nvim: el buffer no tiene un lienzo cargado", vim.log.levels.WARN)
+        vim.notify("Canvim: el buffer no tiene un lienzo cargado", vim.log.levels.WARN)
       end
     end,
   })
@@ -55,7 +55,7 @@ end
 function M.open(path)
   path = path and path ~= "" and path or vim.api.nvim_buf_get_name(0)
   if path == "" then
-    vim.notify("canvas.nvim: indica un archivo .canvas", vim.log.levels.WARN)
+    vim.notify("Canvim: indica un archivo .canvas", vim.log.levels.WARN)
     return
   end
   path = vim.fn.fnamemodify(strip(path), ":p")
@@ -77,11 +77,11 @@ function M.view(mode)
   local view = require("canvas.view")
   local buf = vim.api.nvim_get_current_buf()
   if not view.states[buf] then
-    vim.notify("canvas.nvim: el buffer actual no es un lienzo", vim.log.levels.WARN)
+    vim.notify("Canvim: el buffer actual no es un lienzo", vim.log.levels.WARN)
     return
   end
   if mode and mode ~= "" and mode ~= "map" and mode ~= "tree" then
-    vim.notify("canvas.nvim: usa :CanvasView map o :CanvasView tree", vim.log.levels.WARN)
+    vim.notify("Canvim: usa :CanvasView map o :CanvasView tree", vim.log.levels.WARN)
     return
   end
   view.set_mode(buf, mode ~= "" and mode or nil)
@@ -97,7 +97,7 @@ function M.raw(path)
     path = st and st.path or vim.api.nvim_buf_get_name(0)
   end
   if path == "" then
-    vim.notify("canvas.nvim: indica un archivo .canvas", vim.log.levels.WARN)
+    vim.notify("Canvim: indica un archivo .canvas", vim.log.levels.WARN)
     return
   end
   path = vim.fn.fnamemodify(strip(path), ":p")
@@ -112,7 +112,7 @@ function M.raw(path)
   local text
   if st and st.model:is_dirty() then
     text = st.model:encode()
-    vim.notify("canvas.nvim: se muestran los cambios sin guardar del árbol", vim.log.levels.INFO)
+    vim.notify("Canvim: se muestran los cambios sin guardar del árbol", vim.log.levels.INFO)
   else
     local f = io.open(path, "rb")
     text = f and f:read("*a") or ""
@@ -136,12 +136,12 @@ function M.raw(path)
       local data = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
       local ok, err = pcall(require("canvas.model").from_string, data, path)
       if not ok then
-        vim.notify("canvas.nvim: JSON inválido, no se guardó: " .. tostring(err), vim.log.levels.ERROR)
+        vim.notify("Canvim: JSON inválido, no se guardó: " .. tostring(err), vim.log.levels.ERROR)
         return
       end
       local f, ferr = io.open(path, "wb")
       if not f then
-        vim.notify("canvas.nvim: " .. tostring(ferr), vim.log.levels.ERROR)
+        vim.notify("Canvim: " .. tostring(ferr), vim.log.levels.ERROR)
         return
       end
       f:write(data)
@@ -151,7 +151,7 @@ function M.raw(path)
       if tree_st then
         view.read(tree_buf, path)
       end
-      vim.notify("canvas.nvim: JSON guardado", vim.log.levels.INFO)
+      vim.notify("Canvim: JSON guardado", vim.log.levels.INFO)
     end,
   })
 end

@@ -1,4 +1,4 @@
-*canvas.txt*  Ver y editar archivos .canvas de Obsidian como árbol
+*canvas.txt*  *canvim*  Ver y editar archivos .canvas de Obsidian como árbol
 
 ==============================================================================
 CONTENIDO                                                     *canvas-contents*
@@ -15,7 +15,7 @@ CONTENIDO                                                     *canvas-contents*
 ==============================================================================
 1. INTRODUCCIÓN                                                  *canvas-intro*
 
-canvas.nvim muestra un archivo JSON Canvas (el formato `.canvas` de Obsidian)
+Canvim muestra un archivo JSON Canvas (el formato `.canvas` de Obsidian)
 como un mapa mental dibujado con caracteres o como un árbol plegable, y
 permite editar cada nodo en una ventana flotante.
 Al guardar se reproduce el formato que escribe Obsidian: si no hubo cambios,

@@ -7,8 +7,8 @@ local grid = require("canvas.grid")
 
 local M = {}
 
-local ns = vim.api.nvim_create_namespace("canvas.nvim.map")
-local ns_cur = vim.api.nvim_create_namespace("canvas.nvim.map.current")
+local ns = vim.api.nvim_create_namespace("Canvim.map")
+local ns_cur = vim.api.nvim_create_namespace("Canvim.map.current")
 
 local function color_hl(color)
   return require("canvas.view").color_hl(color)
