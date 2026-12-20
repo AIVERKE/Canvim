@@ -1,157 +1,163 @@
 # canvas.nvim
 
-Ver y editar archivos **`.canvas` de Obsidian** ([JSON Canvas](https://jsoncanvas.org)) desde Neovim.
+**English** · [Español](README.es.md)
 
-El lienzo se muestra como un **mapa mental** dibujado con caracteres: la raíz al centro y las ramas a la derecha y a la izquierda. También hay una **vista de árbol** plegable, y se cambia entre las dos con `gm`. Cada nodo se edita en una **ventana flotante** con markdown. Al guardar, el archivo conserva el formato de Obsidian: si no cambiaste nada, queda idéntico byte a byte.
+View and edit **Obsidian `.canvas` files** ([JSON Canvas](https://jsoncanvas.org)) from Neovim.
 
-```
-                  ╭────────────────────╮                                                         ╭──────────╮
-                  │ Conceptos base ▸+2 ├──╮                                                   ╭──┤ ¿Qué es? │
-                  ╰────────────────────╯  │   ╔════════╗      ╭───────────────────────────╮   │  ╰──────────╯
-                                          ├───╢ NestJS ╟──────┤ Inyección de dependencias ├───┤
-╭──────────╮         ╭─────────────────╮  │   ╚════════╝      ╰───────────────────────────╯   │  ╭─────────────╮
-│ Objetivo ├─────────┤ Hoja de ruta 📍 ├──╯                                                   ╰──┤ Decoradores │
-╰──────────╯         ╰─────────────────╯                                                         ╰─────────────╯
-```
-
-Raíz con borde doble, ramas a ambos lados, `▸+2` = rama plegada con 2 nodos ocultos. Cada caja lleva el color del nodo en Obsidian.
-
-Vista de árbol (`gm`):
+The canvas is shown as a **mind map** drawn with box characters: the root in the center, branches to the right and to the left. There is also a foldable **tree view**, and `gm` switches between the two. Each node is edited in a **floating window** with markdown. Saving keeps Obsidian's format: if you changed nothing, the file stays byte-for-byte identical.
 
 ```
-▾ Configuración de servidores para Node
-  ▾ ¿Cómo funciona Apache?
-    ▾ Su principal función es recibir peticiones HTTP…
-      ▸ ¿Cómo lo instalamos en Linux?
-      ↪ Apache utiliza VirtualHost…          ← nodo que ya apareció antes
-  ▾ ▣ 2 · Ciclo de vida                      ← grupo
-    ▾ [Enviar a revisión] EN REVISIÓN …      ← [etiqueta de la flecha]
-• ¿Qué es TLS?   ↔ ¿Qué es SSL? (son lo mismo)  ← conexión sin flecha
+                  ╭───────────────────╮                                                   ╭─────────────╮
+                  │ Core concepts ▸+2 ├──╮                                             ╭──┤ What is it? │
+                  ╰───────────────────╯  │   ╔════════╗      ╭──────────────────────╮  │  ╰─────────────╯
+                                         ├───╢ NestJS ╟──────┤ Dependency injection ├──┤
+╭──────╮         ╭─────────╮             │   ╚════════╝      ╰──────────────────────╯  │  ╭────────────╮
+│ Goal ├─────────┤ Roadmap ├─────────────╯                                             ╰──┤ Decorators │
+╰──────╯         ╰─────────╯                                                              ╰────────────╯
 ```
 
-## Requisitos
+The root has a double border, branches go to both sides, and `▸+2` is a folded branch with 2 hidden nodes. Each box has the node's color from Obsidian.
+
+Tree view (`gm`):
+
+```
+▾ Server setup for Node
+  ▾ How does Apache work?
+    ▾ Its main job is to receive HTTP requests…
+      ▸ How do we install it on Linux?
+      ↪ Apache uses VirtualHost…              ← node that already appeared earlier
+  ▾ ▣ 2 · Lifecycle                           ← group
+    ▾ [Submit for review] IN REVIEW …         ← [arrow label]
+• What is TLS?   ↔ What is SSL? (same thing)   ← connection without an arrow
+```
+
+## Requirements
 
 - Neovim ≥ 0.10
-- Opcional: [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim) para ver el markdown con formato en el editor flotante.
+- Optional: [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim) to see rendered markdown in the floating editor.
 
-## Instalación (lazy.nvim)
+## Installation (lazy.nvim)
 
 ```lua
 {
-  dir = "~/ruta/a/canvas.nvim", -- o "usuario/canvas.nvim" cuando esté publicado
-  lazy = false,                  -- debe estar cargado antes de abrir un .canvas
+  "AIVERKE/Canvim",
+  lazy = false, -- must be loaded before you open a .canvas file
   opts = {},
 }
 ```
 
-El plugin solo registra dos comandos y unos autocomandos al iniciar. El resto se carga cuando abres un lienzo.
+At startup the plugin only registers two commands and a few autocommands. Everything else loads when you open a canvas.
 
-## Uso
+## Usage
 
-Abre cualquier `*.canvas` (`:e diagrama.canvas`) y verás el mapa mental. `:w` guarda.
+Open any `*.canvas` (`:e diagram.canvas`) and you will see the mind map. `:w` saves.
 
-### Moverse por el mapa mental
+### Moving around the mind map
 
-| Tecla | Acción |
+| Key | Action |
 |---|---|
-| `l` / `h` | Alejándose del centro: al hijo más cercano. Hacia el centro: al padre |
-| `j` / `k` | A la caja de abajo / arriba en la misma columna (si no hay, la más cercana) |
-| flechas | Igual que `hjkl` |
-| `gm` | Cambiar entre mapa mental y árbol, sin perder el nodo actual |
+| `l` / `h` | Away from the center: to the nearest child. Toward the center: to the parent |
+| `j` / `k` | To the box below / above in the same column (or the nearest one if there is none) |
+| arrows | Same as `hjkl` |
+| `gm` | Switch between mind map and tree, keeping the current node |
 
-La caja actual se resalta. Las cajas con borde punteado (`┄`) y `↪` son nodos que ya aparecen en otra rama; `↔` indica conexiones sin flecha (se ven con `gC`). En diagramas grandes el mapa es más ancho que la pantalla: Neovim se desplaza solo al moverte, y `zh`/`zl` lo desplazan a mano.
+The current box is highlighted. Boxes with a dotted border (`┄`) and `↪` are nodes that already appear in another branch; `↔` marks connections without an arrow (see them with `gC`). In large diagrams the map is wider than the screen: Neovim scrolls by itself as you move, and `zh`/`zl` scroll it by hand.
 
-### Atajos (en las dos vistas)
+### Keymaps (both views)
 
-| Tecla | Acción |
+| Key | Action |
 |---|---|
-| `<CR>` | Editar nodo en ventana flotante (en `↪` salta al original) |
-| `K` | Ver el texto completo |
-| `<Tab>` / `za` | Plegar / desplegar |
-| `zM` / `zR` | Plegar todo (el primer nivel queda visible) / desplegar todo |
-| `o` | Nuevo hijo (en un grupo: nodo dentro del grupo) |
-| `O` | Nuevo hermano |
-| `dd` | Borrar nodo (pregunta si tiene hijos) · en `↪` borra solo la conexión |
-| `m` y luego `p` | Marcar un nodo y moverlo como hijo del nodo bajo el cursor |
-| `gc` | Conectar con **cualquier** otro nodo: flecha → (hijo), flecha ← (padre) o línea sin flecha ↔, con etiqueta opcional |
-| `gC` | Ver las conexiones del nodo: quitar una, cambiar su etiqueta o ir al otro nodo |
-| `cc` | Cambiar color |
-| `-` | Ir al padre |
-| `u` / `<C-r>` | Deshacer / rehacer |
-| `R` | Recargar desde disco |
-| `g?` | Ayuda |
+| `<CR>` | Edit the node in a floating window (on `↪` jumps to the original) |
+| `K` | Show the full text |
+| `<Tab>` / `za` | Fold / unfold |
+| `zM` / `zR` | Fold all (the first level stays visible) / unfold all |
+| `o` | New child (on a group: a node inside the group) |
+| `O` | New sibling |
+| `dd` | Delete node (asks if it has children) · on `↪` deletes only the connection |
+| `m` then `p` | Mark a node and move it as a child of the node under the cursor |
+| `gc` | Connect to **any** other node: arrow → (child), arrow ← (parent) or a plain line ↔, with an optional label |
+| `gC` | Show the node's connections: remove one, change its label or jump to the other node |
+| `cc` | Change color |
+| `-` | Go to the parent |
+| `u` / `<C-r>` | Undo / redo |
+| `R` | Reload from disk |
+| `g?` | Help |
 
-`gc` usa Telescope (búsqueda difusa por el texto de los nodos) si está instalado; si no, `vim.ui.select`.
+`gc` uses Telescope (fuzzy search over node text) if it is installed; otherwise `vim.ui.select`.
 
-En el editor flotante (con números de línea, relativos si así usas Neovim, para saltar con `5j` o `12G`): `:w` o `<C-s>` guarda y cierra; `q` o `<Esc>` cierra (pregunta si hay cambios). Si dejas vacío un nodo nuevo, no se crea.
+In the floating editor (with line numbers, relative if that is how you use Neovim, so you can jump with `5j` or `12G`): `:w` or `<C-s>` saves and closes; `q` or `<Esc>` closes (asks if there are changes). If you leave a new node empty, it is not created.
 
-### Comandos
+### Commands
 
-- `:CanvasView [map|tree]`: cambia de vista (sin argumento alterna, igual que `gm`).
-- `:CanvasOpen [archivo]`: abre un archivo en la vista de árbol. Con `auto_open = false` usa la ruta `canvas://…`, y así puedes abrir cualquier JSON Canvas aunque no termine en `.canvas`.
-- `:CanvasRaw [archivo]`: abre el JSON en un split editable. Al guardarlo se valida y el árbol se recarga.
+- `:CanvasView [map|tree]`: switch view (with no argument it toggles, like `gm`).
+- `:CanvasOpen [file]`: open a file in the tree view. With `auto_open = false` it uses a `canvas://…` path, so you can open any JSON Canvas even if it does not end in `.canvas`.
+- `:CanvasRaw [file]`: open the JSON in an editable split. Saving it validates the JSON and reloads the tree.
 - `:checkhealth canvas`
 
-## Cómo se arma el árbol
+## How the tree is built
 
-- Las **flechas** definen padre → hijo (si la flecha está en `fromEnd`, la relación se invierte).
-- Las **líneas sin flecha** no forman parte del árbol. Se muestran a la derecha como `↔ otro nodo (etiqueta)`.
-- Los hermanos se ordenan **de arriba abajo y de izquierda a derecha**, según su posición en el lienzo.
-- Si un nodo tiene varios padres o forma parte de un ciclo, aparece completo la primera vez. Las demás veces se muestra como `↪` y no se expande.
-- Los **grupos** (`▣`) agrupan a los nodos raíz cuyo centro cae dentro de ellos.
-- La etiqueta es la primera línea con contenido, sin marcas de markdown. El `…` indica que el nodo tiene más texto.
+- **Arrows** define parent → child (if the arrow is on `fromEnd`, the relationship is reversed).
+- **Lines without an arrow** are not part of the tree. They are shown on the right as `↔ other node (label)`.
+- Siblings are sorted **top to bottom and left to right**, by their position on the canvas.
+- If a node has several parents or is part of a cycle, it appears in full the first time. Every other time it is shown as `↪` and is not expanded.
+- **Groups** (`▣`) contain the root nodes whose center falls inside them.
+- The label is the first line with content, without markdown markup. `…` means the node has more text.
 
-## Dónde se colocan los nodos nuevos
+## Where new nodes are placed
 
-- Un **hijo** va a la derecha del padre. Si el padre ya tiene hijos, va debajo del hijo más bajo.
-- El alto del nodo se calcula según el texto.
-- La flecha se conecta por los lados más cercanos.
-- Mover un nodo (`m` / `p`) cambia sus conexiones, no su posición.
+- A **child** goes to the right of its parent. If the parent already has children, it goes below the lowest one.
+- The node's height is computed from its text.
+- The arrow connects the nearest sides.
+- Moving a node (`m` / `p`) changes its connections, not its position.
 
-## Seguridad de los datos
+## Data safety
 
-- Se conservan los campos que el plugin no conoce y el orden original de las claves.
-- El guardado escribe primero en un archivo temporal y luego reemplaza el original. En Windows, si otro programa tiene el archivo abierto, escribe directamente.
-- Si el archivo cambió en disco desde que lo abriste (por ejemplo, porque lo editaste en Obsidian), `:w` pregunta antes de sobrescribirlo.
+- Fields the plugin does not know about are kept, and so is the original key order.
+- Saving writes to a temporary file first and then replaces the original. On Windows, if another program has the file open, it writes directly.
+- If the file changed on disk since you opened it (for example, because you edited it in Obsidian), `:w` asks before overwriting it.
 
-## Configuración
+## Configuration
 
 ```lua
 require("canvas").setup({
-  auto_open = true,     -- abrir *.canvas en el plugin
-  default_view = "map", -- "map" (mapa mental) o "tree" (árbol)
-  map = { max_width = 0, hgap = 6, vgap = 1 }, -- 0 = primera línea completa; separaciones
+  auto_open = true,     -- open *.canvas files in the plugin
+  default_view = "map", -- "map" (mind map) or "tree"
+  map = { max_width = 0, hgap = 6, vgap = 1 }, -- 0 = full first line; spacing
   map_keys = { left = { "h", "<Left>" }, down = { "j", "<Down>" }, up = { "k", "<Up>" }, right = { "l", "<Right>" } },
-  max_label = 80,       -- caracteres por etiqueta
+  max_label = 80,       -- characters per label
   indent = 2,
   undo_limit = 100,
   icons = { open = "▾", closed = "▸", leaf = "•", ref = "↪", group = "▣", file = "📄", link = "🔗", edge = "↔" },
   colors = { ["1"] = "#fb464c", ["2"] = "#e9973f", ["3"] = "#e0de71", ["4"] = "#44cf6e", ["5"] = "#53dfdd", ["6"] = "#a882ff" },
-  float = { width = 0.85, height = 0.75, max_height = 0.7, border = "rounded", number = true, relativenumber = nil }, -- nil = como tu Neovim
+  float = { width = 0.85, height = 0.75, max_height = 0.7, border = "rounded", number = true, relativenumber = nil }, -- nil = follow your Neovim setting
   new_node = { width = 250, height = 60, gap = 80, vgap = 40 },
-  keymaps = { edit = "<CR>", add_child = "o", connect = "gc", connections = "gC" --[[ … ]] }, -- false desactiva un atajo
+  keymaps = { edit = "<CR>", add_child = "o", connect = "gc", connections = "gC" --[[ … ]] }, -- false disables a keymap
 })
 ```
 
-Grupos de resaltado (se pueden redefinir): `CanvasColor1`…`CanvasColor6`, `CanvasIcon`, `CanvasRef`, `CanvasEdgeLabel`, `CanvasLink`, `CanvasGroup`, `CanvasMarked` y, en el mapa, `CanvasBorder`, `CanvasConnector`, `CanvasRoot`, `CanvasCurrent`.
+Highlight groups (can be overridden): `CanvasColor1`…`CanvasColor6`, `CanvasIcon`, `CanvasRef`, `CanvasEdgeLabel`, `CanvasLink`, `CanvasGroup`, `CanvasMarked` and, in the map, `CanvasBorder`, `CanvasConnector`, `CanvasRoot`, `CanvasCurrent`.
 
-## Mapa mental: cómo se acomoda
+## Mind map layout
 
-- Las ramas de la raíz se reparten entre la derecha y la izquierda para equilibrar la altura, conservando su orden: las primeras van a la derecha.
-- Cada nivel ocupa una columna. El padre queda centrado verticalmente entre sus hijos.
-- Cada caja muestra la **primera línea completa** del nodo, y solo esa. Un ` …` al final indica que el nodo tiene más líneas: `K` o `<CR>` muestran el texto completo. Si prefieres cajas más angostas, `map.max_width` (por ejemplo 30) recorta la primera línea.
-- La disposición es automática: no usa las posiciones del lienzo de Obsidian ni las modifica.
+- The root's branches are split between right and left to balance the height, keeping their order: the first ones go to the right.
+- Each level takes one column. The parent is vertically centered among its children.
+- Each box shows the node's **full first line**, and only that. A trailing ` …` means the node has more lines: `K` or `<CR>` show the full text. If you prefer narrower boxes, `map.max_width` (for example 30) trims the first line.
+- The layout is automatic: it does not use the positions from the Obsidian canvas, nor does it change them.
 
-## Desarrollo
+## Development
 
 ```sh
-./scripts/test.sh        # o: pwsh scripts/test.ps1
+./scripts/test.sh        # or: pwsh scripts/test.ps1
 ```
 
-Las pruebas usan [plenary.nvim](https://github.com/nvim-lua/plenary.nvim). Por defecto se busca en `stdpath("data")/lazy/plenary.nvim`; para usar otra ruta, define `PLENARY_DIR`.
+Tests use [plenary.nvim](https://github.com/nvim-lua/plenary.nvim). By default it is looked up in `stdpath("data")/lazy/plenary.nvim`; to use another path, set `PLENARY_DIR`.
 
-## Hoja de ruta
+## Roadmap
 
-- Dibujar en el mapa las conexiones sin flecha (↔) y una vista con las posiciones de Obsidian.
-- Vista previa en el navegador que se actualiza al guardar.
-- Extras: buscar nodos con Telescope y crear lienzos nuevos.
+- Draw connections without an arrow (↔) on the map, and a view that uses Obsidian's positions.
+- Browser preview that updates on save.
+- Extras: search nodes with Telescope and create new canvases.
+
+## License
+
+[MIT](LICENSE)
