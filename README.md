@@ -40,16 +40,21 @@ Abre cualquier `*.canvas` (`:e diagrama.canvas`) y verás el árbol. `:w` guarda
 |---|---|
 | `<CR>` | Editar nodo en ventana flotante (en `↪` salta al original) |
 | `K` | Ver el texto completo |
-| `<Tab>` / `za` | Plegar / desplegar · `zM` / `zR` todo |
+| `<Tab>` / `za` | Plegar / desplegar |
+| `zM` / `zR` | Plegar todo (el primer nivel queda visible) / desplegar todo |
 | `o` | Nuevo hijo (en un grupo: nodo dentro del grupo) |
 | `O` | Nuevo hermano |
 | `dd` | Borrar nodo (pregunta si tiene hijos) · en `↪` borra solo la conexión |
 | `m` y luego `p` | Marcar un nodo y moverlo como hijo del nodo bajo el cursor |
+| `gc` | Conectar con **cualquier** otro nodo: flecha → (hijo), flecha ← (padre) o línea sin flecha ↔, con etiqueta opcional |
+| `gC` | Ver las conexiones del nodo: quitar una, cambiar su etiqueta o ir al otro nodo |
 | `cc` | Cambiar color |
 | `-` | Ir al padre |
 | `u` / `<C-r>` | Deshacer / rehacer |
 | `R` | Recargar desde disco |
 | `g?` | Ayuda |
+
+`gc` usa Telescope (búsqueda difusa por el texto de los nodos) si está instalado; si no, `vim.ui.select`.
 
 En el editor flotante: `:w` o `<C-s>` guarda y cierra; `q` o `<Esc>` cierra (pregunta si hay cambios). Si dejas vacío un nodo nuevo, no se crea.
 
@@ -93,7 +98,7 @@ require("canvas").setup({
   colors = { ["1"] = "#fb464c", ["2"] = "#e9973f", ["3"] = "#e0de71", ["4"] = "#44cf6e", ["5"] = "#53dfdd", ["6"] = "#a882ff" },
   float = { width = 0.6, max_height = 0.7, border = "rounded" },
   new_node = { width = 250, height = 60, gap = 80, vgap = 40 },
-  keymaps = { edit = "<CR>", add_child = "o", delete = "dd" --[[ … ]] }, -- false desactiva un atajo
+  keymaps = { edit = "<CR>", add_child = "o", connect = "gc", connections = "gC" --[[ … ]] }, -- false desactiva un atajo
 })
 ```
 
@@ -111,4 +116,4 @@ Las pruebas usan [plenary.nvim](https://github.com/nvim-lua/plenary.nvim). Por d
 
 - **Fase 2:** mapa con cajas en caracteres (navegación espacial con `hjkl` y mover nodos con `HJKL`).
 - **Fase 3:** vista previa en el navegador que se actualiza al guardar.
-- Extras: buscar nodos con Telescope, crear lienzos nuevos y editar las etiquetas de las aristas.
+- Extras: buscar nodos con Telescope y crear lienzos nuevos.

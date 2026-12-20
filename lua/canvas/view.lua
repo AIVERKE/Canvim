@@ -320,23 +320,25 @@ function M.actions.toggle(buf)
   M.render(buf, { focus = e.item.id })
 end
 
+--- Pliega todo menos el primer nivel: así un lienzo con una sola raíz sigue
+--- mostrando sus secciones en vez de quedar en una única línea.
 function M.actions.collapse_all(buf)
   local st = M.states[buf]
-  local function walk(items)
+  local function walk(items, depth)
     for _, it in ipairs(items) do
       if it.kind ~= "ref" and #it.children > 0 then
-        st.collapsed[it.id] = true
-        walk(it.children)
+        st.collapsed[it.id] = depth > 0 or nil
+        walk(it.children, depth + 1)
       end
     end
   end
-  walk(tree.build(st.model))
+  walk(tree.build(st.model), 0)
   local e = entry_at_cursor(buf)
-  -- Volver al ancestro de primer nivel del nodo actual.
+  -- Volver al ancestro visible (nivel 0 o 1) del nodo actual.
   local win = vim.fn.bufwinid(buf)
   if e and win ~= -1 then
     local lnum = vim.api.nvim_win_get_cursor(win)[1]
-    while st.map[lnum] and st.map[lnum].parent_lnum do
+    while st.map[lnum] and st.map[lnum].depth > 1 and st.map[lnum].parent_lnum do
       lnum = st.map[lnum].parent_lnum
     end
     if st.map[lnum] then
@@ -490,6 +492,200 @@ function M.actions.move(buf)
   end)
 end
 
+--- Lista de nodos (en el orden del árbol, sin grupos ni repetidos) para elegir
+--- uno. Usa Telescope si está instalado; si no, vim.ui.select.
+---@param buf integer
+---@param exclude string id que no se ofrece
+---@param prompt string
+---@param on_choice fun(id: string)
+function M.pick_node(buf, exclude, prompt, on_choice)
+  local st = M.states[buf]
+  local entries = {}
+  local function walk(items, depth)
+    for _, it in ipairs(items) do
+      if it.kind == "node" and it.id ~= exclude then
+        local n = it.node
+        local full = (n[model_mod.content_field(n)] or ""):gsub("%s+", " ")
+        entries[#entries + 1] = {
+          id = it.id,
+          display = string.rep("  ", depth) .. tree.label(n, 70),
+          ordinal = full,
+        }
+      end
+      if it.kind ~= "ref" then
+        walk(it.children, depth + (it.kind == "node" and 1 or 0))
+      end
+    end
+  end
+  walk(tree.build(st.model), 0)
+  if #entries == 0 then
+    notify("No hay otros nodos", vim.log.levels.WARN)
+    return
+  end
+
+  local ok_t = pcall(require, "telescope")
+  if ok_t then
+    local pickers = require("telescope.pickers")
+    local finders = require("telescope.finders")
+    local conf = require("telescope.config").values
+    local actions = require("telescope.actions")
+    local action_state = require("telescope.actions.state")
+    pickers
+      .new({}, {
+        prompt_title = prompt,
+        finder = finders.new_table({
+          results = entries,
+          entry_maker = function(e)
+            return { value = e.id, display = e.display, ordinal = e.ordinal }
+          end,
+        }),
+        sorter = conf.generic_sorter({}),
+        attach_mappings = function(prompt_buf)
+          actions.select_default:replace(function()
+            local sel = action_state.get_selected_entry()
+            actions.close(prompt_buf)
+            if sel then
+              vim.schedule(function()
+                on_choice(sel.value)
+              end)
+            end
+          end)
+          return true
+        end,
+      })
+      :find()
+    return
+  end
+
+  vim.ui.select(entries, {
+    prompt = prompt,
+    format_item = function(e)
+      return e.display
+    end,
+  }, function(e)
+    if e then
+      on_choice(e.id)
+    end
+  end)
+end
+
+local CONNECT_KINDS = {
+  { key = "out", text = "→  Flecha hacia ese nodo (queda como hijo de este)" },
+  { key = "in", text = "←  Flecha desde ese nodo (este queda como su hijo)" },
+  { key = "none", text = "↔  Línea sin flecha (solo relación)" },
+}
+
+--- Conecta el nodo actual con cualquier otro del lienzo.
+function M.actions.connect(buf)
+  local e = entry_at_cursor(buf)
+  if not e or e.item.kind == "group" then
+    notify("Pon el cursor sobre un nodo", vim.log.levels.WARN)
+    return
+  end
+  local id = e.item.id
+  M.pick_node(buf, id, "Conectar «" .. tree.label(e.item.node, 40) .. "» con…", function(target)
+    vim.ui.select(CONNECT_KINDS, {
+      prompt = "Tipo de conexión",
+      format_item = function(k)
+        return k.text
+      end,
+    }, function(kind)
+      if not kind then
+        return
+      end
+      vim.ui.input({ prompt = "Etiqueta de la conexión (opcional): " }, function(label)
+        if label == nil or not M.states[buf] then
+          return
+        end
+        local from, to = id, target
+        if kind.key == "in" then
+          from, to = target, id
+        end
+        local ok = change(buf, function(m)
+          m:connect(from, to, { undirected = kind.key == "none", label = vim.trim(label) })
+          return true
+        end, function()
+          return id
+        end)
+        if ok then
+          notify("Conectado con «" .. tree.label(M.states[buf].model:node(target), 40) .. "» (u para deshacer)")
+        end
+      end)
+    end)
+  end)
+end
+
+--- Lista las conexiones del nodo actual para quitarlas, etiquetarlas o
+--- saltar al otro extremo.
+function M.actions.connections(buf)
+  local st = M.states[buf]
+  local e = entry_at_cursor(buf)
+  if not e or e.item.kind == "group" then
+    notify("Pon el cursor sobre un nodo", vim.log.levels.WARN)
+    return
+  end
+  local id = e.item.id
+  local list = {}
+  for _, edge in ipairs(st.model:edges_of(id)) do
+    local other = edge.fromNode == id and edge.toNode or edge.fromNode
+    local dir = model_mod.edge_dir(edge)
+    local arrow
+    if dir == "none" then
+      arrow = "↔"
+    elseif (dir == "forward") == (edge.fromNode == id) then
+      arrow = "→" -- el otro es hijo de este
+    else
+      arrow = "←" -- el otro es padre de este
+    end
+    local n = st.model:node(other)
+    local text = arrow .. "  " .. (n and tree.label(n, 60) or other)
+    if edge.label and edge.label ~= "" then
+      text = text .. "  [" .. edge.label .. "]"
+    end
+    list[#list + 1] = { edge = edge, other = other, text = text }
+  end
+  if #list == 0 then
+    notify("Este nodo no tiene conexiones")
+    return
+  end
+  vim.ui.select(list, {
+    prompt = "Conexiones (→ hijo · ← padre · ↔ relación)",
+    format_item = function(c)
+      return c.text
+    end,
+  }, function(c)
+    if not c then
+      return
+    end
+    vim.ui.select({ "Quitar la conexión", "Cambiar la etiqueta", "Ir al otro nodo" }, { prompt = c.text }, function(_, idx)
+      if not idx or not M.states[buf] then
+        return
+      end
+      if idx == 1 then
+        change(buf, function(m)
+          m:remove_edge(c.edge.id)
+        end, function()
+          return id
+        end)
+        notify("Conexión quitada (u para deshacer)")
+      elseif idx == 2 then
+        vim.ui.input({ prompt = "Etiqueta (vacío = sin etiqueta): ", default = c.edge.label or "" }, function(label)
+          if label == nil or not M.states[buf] then
+            return
+          end
+          change(buf, function(m)
+            m:set_edge_label(c.edge.id, vim.trim(label))
+          end, function()
+            return id
+          end)
+        end)
+      else
+        M.render(buf, { focus = c.other })
+      end
+    end)
+  end)
+end
+
 local COLOR_NAMES = { "Rojo", "Naranja", "Amarillo", "Verde", "Cian", "Morado" }
 
 function M.actions.color(buf)
@@ -575,6 +771,8 @@ local HELP = {
   { "delete", "Borrar nodo (en ↪ borra la conexión)" },
   { "mark", "Marcar nodo para mover" },
   { "move", "Mover el marcado como hijo de este" },
+  { "connect", "Conectar con cualquier otro nodo" },
+  { "connections", "Ver / quitar / etiquetar conexiones" },
   { "color", "Cambiar color" },
   { "parent", "Ir al padre" },
   { "undo", "Deshacer" },

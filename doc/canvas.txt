@@ -39,7 +39,7 @@ Buffer de árbol (configurables con `keymaps`, ver |canvas-config|):
               (↪) salta al nodo original.
   K           Ver el texto completo del nodo.
   <Tab> za    Plegar / desplegar.
-  zM  zR      Plegar todo / desplegar todo.
+  zM  zR      Plegar todo (el primer nivel queda visible) / desplegar todo.
   o           Nuevo hijo. Sobre un grupo: nodo nuevo dentro del grupo.
   O           Nuevo hermano (hijo del mismo padre).
   dd          Borrar el nodo. Si tiene hijos pregunta: solo el nodo o el
@@ -48,6 +48,15 @@ Buffer de árbol (configurables con `keymaps`, ver |canvas-config|):
               grupo y conserva su contenido.
   m           Marcar el nodo (otra vez para desmarcar).
   p           Mover el nodo marcado como hijo del nodo bajo el cursor.
+  gc          Conectar con cualquier otro nodo. Se elige el nodo (con
+              Telescope si está instalado), el tipo de conexión y una
+              etiqueta opcional:
+                →  flecha hacia ese nodo: queda como hijo de este.
+                ←  flecha desde ese nodo: este queda como su hijo.
+                ↔  línea sin flecha: solo relación (texto virtual).
+              Si el nodo ya aparecía en otra rama, allí se verá como ↪.
+  gC          Conexiones del nodo: quitar una, cambiar su etiqueta o
+              saltar al otro extremo.
   cc          Cambiar el color.
   -           Ir al padre.
   u  <C-r>    Deshacer / rehacer.
@@ -118,6 +127,7 @@ nodo cambia sus conexiones, no su posición.
       edit = "<CR>", preview = "K", toggle = { "<Tab>", "za" },
       collapse_all = "zM", expand_all = "zR", add_child = "o",
       add_sibling = "O", delete = "dd", mark = "m", move = "p",
+      connect = "gc", connections = "gC",
       color = "cc", parent = "-", undo = "u", redo = "<C-r>",
       reload = "R", help = "g?",
     },

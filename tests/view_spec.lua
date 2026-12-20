@@ -79,9 +79,20 @@ describe("canvas.view", function()
     view.actions.toggle(buf)
     assert.are.equal("    • D compartido", h.lines()[3])
 
+    goto_line("D compartido")
     view.actions.collapse_all(buf)
-    assert.are.same({ "▸ A raíz", "• G suelto", "▸ ▣ Grupo", "▸ E ciclo" }, h.lines())
-    assert.are.equal(1, vim.api.nvim_win_get_cursor(0)[1])
+    -- El primer nivel queda abierto; todo lo demás, plegado.
+    assert.are.same({
+      "▾ A raíz",
+      "  ▸ C arriba",
+      "  ▸ [sí] B abajo",
+      "• G suelto",
+      "▾ ▣ Grupo",
+      "  ▸ H en grupo",
+      "▾ E ciclo",
+      "  ▸ F ciclo",
+    }, h.lines())
+    assert.are.equal(2, vim.api.nvim_win_get_cursor(0)[1]) -- D estaba bajo C
     view.actions.expand_all(buf)
     assert.are.equal(12, #h.lines())
   end)
@@ -137,6 +148,89 @@ describe("canvas.view", function()
     assert.are.equal("▾ G suelto", h.lines()[6])
     assert.are.equal("  • I hijo de H", h.lines()[7])
     assert.are.equal(7, vim.api.nvim_win_get_cursor(0)[1])
+  end)
+
+  it("zM con una sola raíz deja ver sus hijos y zR lo despliega todo", function()
+    view.states[buf].model:apply(function(m)
+      m:delete("G")
+      m:delete("E")
+      m:delete("F")
+      m:delete("H", { subtree = true })
+      m:delete("grp")
+    end)
+    view.render(buf)
+    view.actions.collapse_all(buf)
+    assert.are.same({ "▾ A raíz", "  ▸ C arriba", "  ▸ [sí] B abajo" }, h.lines())
+    view.actions.expand_all(buf)
+    assert.are.equal(5, #h.lines())
+  end)
+
+  --- Sustituye vim.ui.select/input por respuestas fijas, en orden.
+  local function answer(selects, inputs)
+    local s_orig, i_orig = vim.ui.select, vim.ui.input
+    vim.ui.select = function(items, opts, cb)
+      local want = table.remove(selects, 1)
+      for i, it in ipairs(items) do
+        local text = opts.format_item and opts.format_item(it) or it
+        if text:find(want, 1, true) then
+          return cb(it, i)
+        end
+      end
+      error("opción no encontrada: " .. want)
+    end
+    vim.ui.input = function(_, cb)
+      cb(table.remove(inputs, 1))
+    end
+    return function()
+      vim.ui.select, vim.ui.input = s_orig, i_orig
+    end
+  end
+
+  it("gc conecta con flecha: el destino aparece como hijo", function()
+    local restore = answer({ "I hijo de H", "→" }, { "usa" })
+    goto_line("G suelto")
+    view.actions.connect(buf)
+    restore()
+    -- G está más arriba en el lienzo que H: I aparece completo bajo G y como
+    -- referencia bajo H.
+    assert.are.equal("▾ G suelto", h.lines()[6])
+    assert.are.equal("  • [usa] I hijo de H", h.lines()[7])
+    assert.are.equal("    ↪ I hijo de H", h.lines()[10])
+    assert.are.equal(6, vim.api.nvim_win_get_cursor(0)[1])
+  end)
+
+  it("gc conecta con flecha inversa y sin flecha", function()
+    local restore = answer({ "G suelto", "←", "F ciclo", "↔" }, { "", "ver también" })
+    goto_line("I hijo de H")
+    view.actions.connect(buf)
+    goto_line("I hijo de H")
+    view.actions.connect(buf)
+    restore()
+    local m = view.states[buf].model
+    assert.are.same({ "I" }, vim.tbl_map(function(n)
+      return n.id
+    end, m:children("G")))
+    local found
+    for _, e in ipairs(m.doc.edges) do
+      if e.fromNode == "I" and e.toNode == "F" then
+        found = e
+      end
+    end
+    assert.are.equal("none", found.toEnd)
+    assert.are.equal("ver también", found.label)
+    local line = h.lines()[goto_line("I hijo de H")]
+    assert.truthy(line)
+  end)
+
+  it("gC quita una conexión y cambia etiquetas", function()
+    local restore = answer({ "B abajo", "Cambiar la etiqueta", "C arriba", "Quitar" }, { "nueva" })
+    goto_line("A raíz")
+    view.actions.connections(buf)
+    goto_line("A raíz")
+    view.actions.connections(buf)
+    restore()
+    -- C ya no cuelga de A: es una raíz y, por estar más arriba, va primero.
+    assert.are.same({ "▾ C arriba", "  • D compartido", "▾ A raíz", "  ▾ [nueva] B abajo" }, vim.list_slice(h.lines(), 1, 4))
   end)
 
   it("cambia el color", function()

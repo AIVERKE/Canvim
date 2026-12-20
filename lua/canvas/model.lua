@@ -391,6 +391,72 @@ function Model:add_edge(from_id, to_id, label)
   return edge
 end
 
+--- Conecta dos nodos cualesquiera.
+---@param from_id string
+---@param to_id string
+---@param opts? { undirected?: boolean, label?: string }
+---@return table edge
+function Model:connect(from_id, to_id, opts)
+  opts = opts or {}
+  if from_id == to_id then
+    error("un nodo no se puede conectar consigo mismo", 0)
+  end
+  local label = opts.label
+  if label == "" then
+    label = nil
+  end
+  for _, e in ipairs(self.doc.edges) do
+    local same = (e.fromNode == from_id and e.toNode == to_id)
+      or (opts.undirected and e.fromNode == to_id and e.toNode == from_id)
+    if same and (M.edge_dir(e) == "none") == (opts.undirected == true) then
+      error("esos nodos ya están conectados así", 0)
+    end
+  end
+  local edge = self:add_edge(from_id, to_id, label)
+  if opts.undirected then
+    edge.toEnd = "none"
+  end
+  return edge
+end
+
+--- Todas las aristas que tocan a `id`.
+function Model:edges_of(id)
+  local res = {}
+  for _, e in ipairs(self.doc.edges) do
+    if e.fromNode == id or e.toNode == id then
+      res[#res + 1] = e
+    end
+  end
+  return res
+end
+
+function Model:remove_edge(edge_id)
+  local edges = json.array()
+  local found = false
+  for _, e in ipairs(self.doc.edges) do
+    if e.id == edge_id then
+      found = true
+    else
+      edges[#edges + 1] = e
+    end
+  end
+  if not found then
+    error("conexión inexistente", 0)
+  end
+  self.doc.edges = edges
+  self:reindex()
+end
+
+function Model:set_edge_label(edge_id, label)
+  for _, e in ipairs(self.doc.edges) do
+    if e.id == edge_id then
+      e.label = (label ~= "" and label) or nil
+      return
+    end
+  end
+  error("conexión inexistente", 0)
+end
+
 --- Nodo nuevo como hijo de `parent_id`: a la derecha del padre, o debajo
 --- del hijo más bajo si ya tiene hijos.
 ---@return string id del nodo nuevo
