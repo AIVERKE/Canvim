@@ -43,8 +43,11 @@ M.defaults = {
     ["6"] = "#a882ff", -- morado
   },
   float = {
-    width = 0.6, -- fracción de las columnas
-    max_height = 0.7, -- fracción de las filas
+    -- Editor y vista previa de nodos: fracción de la pantalla (algo menos que
+    -- la terminal flotante de NvChad, 0.9 × 0.8).
+    width = 0.85,
+    height = 0.75,
+    max_height = 0.7, -- alto máximo de la ayuda (g?), que se ajusta al texto
     border = "rounded",
     -- Números de línea en el editor de nodos. `relativenumber = nil` sigue
     -- la opción global de Neovim.

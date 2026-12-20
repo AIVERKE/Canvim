@@ -38,6 +38,18 @@ describe("canvas.edit", function()
     vim.api.nvim_win_close(win, true)
   end)
 
+  it("el editor ocupa un tamaño fijo grande, aunque el nodo tenga una línea", function()
+    local _, win = edit.open({ title = "t", text = "una sola línea", on_save = function() end })
+    local cfg = vim.api.nvim_win_get_config(win)
+    assert.are.equal(math.min(vim.o.columns - 2, math.floor(vim.o.columns * 0.85)), cfg.width)
+    assert.are.equal(math.min(math.floor(vim.o.lines * 0.75), vim.o.lines - vim.o.cmdheight - 2), cfg.height)
+    vim.api.nvim_win_close(win, true)
+    -- la ayuda sí se ajusta al texto
+    local _, hwin = edit.preview("ayuda", "1\n2\n3\n4\n5", "text", true)
+    assert.are.equal(5, vim.api.nvim_win_get_config(hwin).height)
+    vim.api.nvim_win_close(hwin, true)
+  end)
+
   it("q sin cambios cierra sin guardar", function()
     local called = false
     local _, win = edit.open({

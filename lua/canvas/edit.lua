@@ -5,18 +5,30 @@ local M = {}
 
 local counter = 0
 
-local function geometry(nlines, min_height)
+--- Tamaño y posición de la ventana flotante, centrada en el editor.
+--- Por defecto ocupa una fracción fija de la pantalla (`float.width` ×
+--- `float.height`); con `fit` se ajusta al texto (para la ayuda).
+---@param nlines integer líneas del contenido
+---@param fit? boolean
+function M.geometry(nlines, fit)
   local opts = config.options.float
-  local cols, rows = vim.o.columns, vim.o.lines - vim.o.cmdheight - 2
-  local width = math.min(cols - 4, math.max(40, math.floor(cols * opts.width)))
-  local max_h = math.max(3, math.floor(rows * opts.max_height))
-  local height = math.min(max_h, math.max(min_height, nlines))
+  local cols = vim.o.columns
+  local rows = vim.o.lines - vim.o.cmdheight - 2 -- 2 = bordes
+  local width = math.min(cols - 2, math.max(40, math.floor(cols * opts.width)))
+  local height
+  if fit then
+    local max_h = math.max(3, math.floor(rows * (opts.max_height or opts.height)))
+    height = math.min(max_h, math.max(1, nlines))
+  else
+    height = math.floor(vim.o.lines * opts.height)
+  end
+  height = math.max(3, math.min(height, rows))
   return {
     relative = "editor",
     width = width,
     height = height,
     row = math.max(0, math.floor((rows - height) / 2)),
-    col = math.max(0, math.floor((cols - width) / 2)),
+    col = math.max(0, math.floor((cols - width - 2) / 2)),
     border = opts.border,
     style = "minimal",
   }
@@ -58,7 +70,7 @@ function M.open(opts)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modified = false
 
-  local cfg = geometry(#lines + 1, 6)
+  local cfg = M.geometry(#lines)
   cfg.title = " " .. opts.title .. " "
   cfg.title_pos = "center"
   cfg.footer = " :w / <C-s> guardar · q / <Esc> cerrar "
@@ -132,14 +144,15 @@ end
 ---@param title string
 ---@param text string
 ---@param filetype? string
+---@param fit? boolean ajustar el alto al texto (ayuda) en vez del tamaño fijo
 ---@return integer buf, integer win
-function M.preview(title, text, filetype)
+function M.preview(title, text, filetype, fit)
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   local lines = vim.split(text or "", "\n", { plain = true })
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
-  local cfg = geometry(#lines, 1)
+  local cfg = M.geometry(#lines, fit)
   cfg.title = " " .. title .. " "
   cfg.title_pos = "center"
   local win = vim.api.nvim_open_win(buf, true, cfg)

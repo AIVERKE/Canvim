@@ -882,7 +882,7 @@ function M.actions.help(buf)
   end
   lines[#lines + 1] = ""
   lines[#lines + 1] = (":w guarda el .canvas · :CanvasRaw muestra el JSON")
-  edit.preview("canvas.nvim — atajos", table.concat(lines, "\n"), "text")
+  edit.preview("canvas.nvim — atajos", table.concat(lines, "\n"), "text", true)
 end
 
 ------------------------------------------------------------------------------

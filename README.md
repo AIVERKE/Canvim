@@ -127,7 +127,7 @@ require("canvas").setup({
   undo_limit = 100,
   icons = { open = "▾", closed = "▸", leaf = "•", ref = "↪", group = "▣", file = "📄", link = "🔗", edge = "↔" },
   colors = { ["1"] = "#fb464c", ["2"] = "#e9973f", ["3"] = "#e0de71", ["4"] = "#44cf6e", ["5"] = "#53dfdd", ["6"] = "#a882ff" },
-  float = { width = 0.6, max_height = 0.7, border = "rounded", number = true, relativenumber = nil }, -- nil = como tu Neovim
+  float = { width = 0.85, height = 0.75, max_height = 0.7, border = "rounded", number = true, relativenumber = nil }, -- nil = como tu Neovim
   new_node = { width = 250, height = 60, gap = 80, vgap = 40 },
   keymaps = { edit = "<CR>", add_child = "o", connect = "gc", connections = "gC" --[[ … ]] }, -- false desactiva un atajo
 })
