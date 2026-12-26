@@ -61,6 +61,47 @@ describe("canvas.mindmap", function()
     end
   end)
 
+  it("la caja actual y su columna se ven enteras al moverse", function()
+    vim.wo.number = true
+    local st = view.states[buf]
+    local m = st.model
+    m:apply(function(mm)
+      for _, id in ipairs({ "A", "C", "B", "G", "H", "I" }) do
+        mm:set_content(id, id .. " " .. ("texto largo "):rep(id == "B" and 3 or 2))
+      end
+    end)
+    view.render(buf, { center = true })
+    local function check()
+      vim.cmd("redraw")
+      local b = current(buf)
+      local width = vim.api.nvim_win_get_width(0) - vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].textoff
+      local left = vim.fn.winsaveview().leftcol
+      for _, o in ipairs(st.boxes) do
+        if o.side == b.side and o.depth == b.depth then
+          assert.is_true(o.x >= left and o.x + o.w <= left + width, "cortada: " .. o.label .. " desde " .. b.label)
+        end
+      end
+      return left
+    end
+    local seen = {}
+    seen[check()] = true
+    for _, dir in ipairs({ "right", "right", "right", "down", "up", "left", "left", "left", "left", "left", "down" }) do
+      mindmap.move(st, buf, dir)
+      seen[check()] = true
+    end
+    assert.is_true(vim.tbl_count(seen) > 1) -- el mapa no cabe: hubo desplazamiento
+  end)
+
+  it("una caja más ancha que la ventana se muestra desde su inicio", function()
+    local st = view.states[buf]
+    st.model:apply(function(mm)
+      mm:set_content("A", ("muy largo "):rep(30))
+    end)
+    focus(buf, "A")
+    vim.cmd("redraw")
+    assert.are.equal(current(buf).x, vim.fn.winsaveview().leftcol)
+  end)
+
   it("gm alterna entre mapa y árbol conservando el nodo", function()
     focus(buf, "B")
     view.actions.toggle_view(buf)

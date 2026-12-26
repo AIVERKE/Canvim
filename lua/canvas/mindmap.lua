@@ -98,6 +98,83 @@ local function put_cursor(st, buf, b)
   vim.api.nvim_win_set_cursor(win, { row + 1, bcol(st, row, b.label_x or (b.x + 2)) })
 end
 
+-- Penalizaciones del encuadre: es peor ver una caja cortada que no verla.
+local CUT, HIDDEN = 3, 1
+
+--- Desplaza la ventana en horizontal para que la caja `b` se vea entera y
+--- queden las menos cajas posibles cortadas por los bordes. Neovim solo
+--- garantiza que se vea el cursor, no la caja.
+---@param st canvas.State
+---@param buf integer
+---@param b canvas.Box
+---@param prefer integer primera columna visible preferida
+local function frame(st, buf, b, prefer)
+  local win = vim.fn.bufwinid(buf)
+  if win == -1 then
+    return
+  end
+  vim.api.nvim_win_call(win, function()
+    local width = vim.api.nvim_win_get_width(win) - vim.fn.getwininfo(win)[1].textoff
+    local top = vim.fn.line("w0") - 1
+    local bottom = top + vim.api.nvim_win_get_height(win) - 1
+
+    local map_w = 0
+    local rows = {} -- cajas en las filas visibles
+    for _, o in ipairs(st.boxes) do
+      map_w = math.max(map_w, o.x + o.w)
+      if o ~= b and o.y <= bottom and o.y + o.h - 1 >= top then
+        rows[#rows + 1] = o
+      end
+    end
+
+    -- Rango de desplazamientos que muestran `b` entera; si no cabe en la
+    -- ventana, se muestra desde su inicio.
+    local hi = math.min(b.x, math.max(0, map_w - width))
+    local lo = math.max(0, b.x + b.w - width)
+    if b.w > width then
+      lo, hi = b.x, b.x
+    end
+
+    local best, best_cost, best_d
+    for left = lo, hi do
+      local cost = 0
+      for _, o in ipairs(rows) do
+        local x1, x2 = o.x, o.x + o.w
+        if x2 <= left or x1 >= left + width then
+          cost = cost + HIDDEN
+        elseif x1 < left or x2 > left + width then
+          -- La columna actual tiene prioridad sobre todas las demás.
+          local same_column = o.side == b.side and o.depth == b.depth
+          cost = cost + CUT * (same_column and #rows + 1 or 1)
+        end
+      end
+      local d = math.abs(left - prefer)
+      if not best or cost < best_cost or (cost == best_cost and d < best_d) then
+        best, best_cost, best_d = left, cost, d
+      end
+    end
+
+    local view = vim.fn.winsaveview()
+    if view.leftcol ~= best then
+      view.leftcol = best
+      vim.fn.winrestview(view)
+    end
+  end)
+end
+
+local function leftcol(buf)
+  local win = vim.fn.bufwinid(buf)
+  return win ~= -1 and vim.api.nvim_win_call(win, vim.fn.winsaveview).leftcol or 0
+end
+
+--- Lleva el cursor a la caja, la encuadra y la resalta.
+local function go_to(st, buf, b)
+  local left = leftcol(buf)
+  put_cursor(st, buf, b)
+  frame(st, buf, b, left)
+  M.highlight_current(st, buf)
+end
+
 function M.highlight_current(st, buf)
   if not vim.api.nvim_buf_is_valid(buf) then
     return
@@ -242,17 +319,15 @@ function M.render(st, buf, opts)
     end
   end
   target = target or lay.root
+  local left = leftcol(buf)
   put_cursor(st, buf, target)
   if opts.center then
     vim.api.nvim_win_call(win, function()
-      local cx = target.x + math.floor(target.w / 2)
-      local view = vim.fn.winsaveview()
-      view.leftcol = math.max(0, cx - math.floor(vim.api.nvim_win_get_width(0) / 2))
-      vim.fn.winrestview(view)
       vim.cmd("normal! zz")
     end)
-    put_cursor(st, buf, target)
+    left = target.x + math.floor(target.w / 2) - math.floor(vim.api.nvim_win_get_width(win) / 2)
   end
+  frame(st, buf, target, left)
   M.highlight_current(st, buf)
 end
 
@@ -293,8 +368,7 @@ function M.move(st, buf, dir)
   if dir == "left" or dir == "right" then
     local b = structural(st, cur, dir)
     if b then
-      put_cursor(st, buf, b)
-      M.highlight_current(st, buf)
+      go_to(st, buf, b)
       return
     end
   end
@@ -312,8 +386,7 @@ function M.move(st, buf, dir)
       end
     end
     if best then
-      put_cursor(st, buf, best)
-      M.highlight_current(st, buf)
+      go_to(st, buf, best)
       return
     end
   end
@@ -339,8 +412,7 @@ function M.move(st, buf, dir)
     end
   end
   if best then
-    put_cursor(st, buf, best)
-    M.highlight_current(st, buf)
+    go_to(st, buf, best)
   end
 end
 

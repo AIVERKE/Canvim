@@ -61,7 +61,7 @@ Open any `*.canvas` (`:e diagram.canvas`) and you will see the mind map. `:w` sa
 | arrows | Same as `hjkl` |
 | `gm` | Switch between mind map and tree, keeping the current node |
 
-The current box is highlighted. Boxes with a dotted border (`┄`) and `↪` are nodes that already appear in another branch; `↔` marks connections without an arrow (see them with `gC`). In large diagrams the map is wider than the screen: Neovim scrolls by itself as you move, and `zh`/`zl` scroll it by hand.
+The current box is highlighted. Boxes with a dotted border (`┄`) and `↪` are nodes that already appear in another branch; `↔` marks connections without an arrow (see them with `gC`). In large diagrams the map is wider than the screen: the view scrolls as you move so the current box is shown whole and as few boxes as possible are cut off at the edges, and `zh`/`zl` scroll it by hand.
 
 ### Keymaps (both views)
 

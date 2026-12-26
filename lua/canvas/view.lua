@@ -800,7 +800,7 @@ local function window_opts(buf)
   wo.list = false
   if st.mode == "map" then
     wo.cursorline = false
-    wo.sidescrolloff = 8
+    wo.sidescrolloff = 0 -- el encuadre horizontal lo calcula mindmap.lua
     wo.scrolloff = 4
   else
     wo.cursorline = true

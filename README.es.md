@@ -61,7 +61,7 @@ Abre cualquier `*.canvas` (`:e diagrama.canvas`) y verás el mapa mental. `:w` g
 | flechas | Igual que `hjkl` |
 | `gm` | Cambiar entre mapa mental y árbol, sin perder el nodo actual |
 
-La caja actual se resalta. Las cajas con borde punteado (`┄`) y `↪` son nodos que ya aparecen en otra rama; `↔` indica conexiones sin flecha (se ven con `gC`). En diagramas grandes el mapa es más ancho que la pantalla: Neovim se desplaza solo al moverte, y `zh`/`zl` lo desplazan a mano.
+La caja actual se resalta. Las cajas con borde punteado (`┄`) y `↪` son nodos que ya aparecen en otra rama; `↔` indica conexiones sin flecha (se ven con `gC`). En diagramas grandes el mapa es más ancho que la pantalla: la vista se desplaza sola al moverte para mostrar entera la caja actual y cortar las menos posibles en los bordes, y `zh`/`zl` lo desplazan a mano.
 
 ### Atajos (en las dos vistas)
 
